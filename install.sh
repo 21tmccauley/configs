@@ -45,5 +45,14 @@ ln -sf "$CONFIGS_DIR/stormy/stormy.toml" "$HOME/.config/stormy/stormy.toml"
 echo "==> Installing fzf key bindings..."
 "$(brew --prefix)/opt/fzf/install" --key-bindings --completion --no-update-rc --no-bash --no-fish
 
+echo "==> Installing Node LTS via nvm..."
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+nvm install --lts
+nvm alias default lts/*
+
+echo "==> Applying macOS defaults..."
+bash "$CONFIGS_DIR/macos/defaults.sh"
+
 echo ""
 echo "Done! Restart your terminal or run: source ~/.zshrc"
