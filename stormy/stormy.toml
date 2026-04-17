@@ -1,0 +1,8 @@
+provider = "OpenMeteo"
+api_key = ""
+city = "Lehi"
+units = "imperial"
+showcityname = false
+use_colors = true
+live_mode = true
+compact = false

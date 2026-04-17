@@ -34,7 +34,13 @@ fi
 
 echo "==> Symlinking dotfiles..."
 ln -sf "$CONFIGS_DIR/zsh/.zshrc" "$HOME/.zshrc"
+ln -sf "$CONFIGS_DIR/zsh/.zprofile" "$HOME/.zprofile"
 [ -f "$CONFIGS_DIR/git/.gitconfig" ] && ln -sf "$CONFIGS_DIR/git/.gitconfig" "$HOME/.gitconfig"
+
+mkdir -p "$HOME/.config/ghostty" "$HOME/.config/stormy"
+ln -sf "$CONFIGS_DIR/starship/starship.toml" "$HOME/.config/starship.toml"
+ln -sf "$CONFIGS_DIR/ghostty/config" "$HOME/.config/ghostty/config"
+ln -sf "$CONFIGS_DIR/stormy/stormy.toml" "$HOME/.config/stormy/stormy.toml"
 
 echo "==> Installing fzf key bindings..."
 "$(brew --prefix)/opt/fzf/install" --key-bindings --completion --no-update-rc --no-bash --no-fish
