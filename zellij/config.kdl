@@ -1,0 +1,183 @@
+// ~/.config/zellij/config.kdl
+// Zellij configuration — tuned to be easy, clear, and nice to use.
+// Docs: https://zellij.dev/documentation/
+
+// ── Look & feel ────────────────────────────────────────────────
+theme "catppuccin-mocha"
+
+ui {
+    pane_frames {
+        // Rounded borders + show the pane's name as a title = always
+        // obvious which pane is which.
+        rounded_corners true
+        hide_session_name false
+    }
+}
+
+// ── Quality-of-life ────────────────────────────────────────────
+// Selecting text with the mouse copies it straight to the clipboard.
+copy_on_select true
+
+// Click panes to focus, scroll with the wheel.
+mouse_mode true
+
+// Show pane borders + titles (clarity over saving 1 row of space).
+pane_frames true
+
+// Edit scrollback / view long output in Helix instead of the default.
+scrollback_editor "/opt/homebrew/bin/hx"
+
+// The bottom status bar lists the keys for the current mode, so you can
+// always *see* what to press instead of memorising. Default keybinds kept:
+//   Ctrl p → pane   Ctrl t → tab   Ctrl n → resize   Ctrl s → scroll/search
+//   Ctrl o → session   Ctrl g → lock (pass keys through to Helix/lazygit)
+//   Ctrl q → quit
+// In any mode: press Esc or Enter to go back to normal typing.
+
+// ── Theme definition ────────────────────────────────────────────
+// Catppuccin Mocha, defined in the full UI-component format (Zellij 0.43+).
+// The active-tab / mode ribbon and focused pane border use Mauve (the
+// signature Catppuccin accent); search highlights use Yellow, and the
+// success indicator uses Teal instead of green for a coherent palette.
+// Colors are RGB triples — official Catppuccin Mocha values:
+//   Base/Surface  base 30 30 46 · surface0 49 50 68 · surface1 69 71 90
+//   Surface/Muted surface2 88 91 112 · overlay0 108 112 134 · overlay2 147 153 178
+//   Text          text 205 214 244
+//   Accents       red 243 139 168 · yellow 249 226 175 · peach 250 179 135
+//                 blue 137 180 250 · teal 148 226 213 · mauve 203 166 247
+themes {
+    catppuccin-mocha {
+        // Normal UI text (status-bar hints, tab-bar background row)
+        text_unselected {
+            base 205 214 244
+            background 30 30 46
+            emphasis_0 148 226 213
+            emphasis_1 249 226 175
+            emphasis_2 203 166 247
+            emphasis_3 137 180 250
+        }
+        text_selected {
+            base 205 214 244
+            background 69 71 90
+            emphasis_0 148 226 213
+            emphasis_1 249 226 175
+            emphasis_2 203 166 247
+            emphasis_3 137 180 250
+        }
+        // Inactive tab pills
+        ribbon_unselected {
+            base 205 214 244
+            background 88 91 112
+            emphasis_0 148 226 213
+            emphasis_1 249 226 175
+            emphasis_2 203 166 247
+            emphasis_3 137 180 250
+        }
+        // ACTIVE tab pill + active mode indicator — Mauve
+        ribbon_selected {
+            base 30 30 46
+            background 203 166 247
+            emphasis_0 243 139 168
+            emphasis_1 30 30 46
+            emphasis_2 137 180 250
+            emphasis_3 250 179 135
+        }
+        table_title {
+            base 148 226 213
+            background 30 30 46
+            emphasis_0 148 226 213
+            emphasis_1 249 226 175
+            emphasis_2 203 166 247
+            emphasis_3 137 180 250
+        }
+        table_cell_unselected {
+            base 205 214 244
+            background 30 30 46
+            emphasis_0 148 226 213
+            emphasis_1 249 226 175
+            emphasis_2 203 166 247
+            emphasis_3 137 180 250
+        }
+        table_cell_selected {
+            base 30 30 46
+            background 203 166 247
+            emphasis_0 243 139 168
+            emphasis_1 30 30 46
+            emphasis_2 137 180 250
+            emphasis_3 250 179 135
+        }
+        list_unselected {
+            base 205 214 244
+            background 30 30 46
+            emphasis_0 148 226 213
+            emphasis_1 249 226 175
+            emphasis_2 203 166 247
+            emphasis_3 137 180 250
+        }
+        list_selected {
+            base 205 214 244
+            background 69 71 90
+            emphasis_0 148 226 213
+            emphasis_1 249 226 175
+            emphasis_2 203 166 247
+            emphasis_3 137 180 250
+        }
+        // Unfocused pane border
+        frame_unselected {
+            base 108 112 134
+            background 30 30 46
+            emphasis_0 148 226 213
+            emphasis_1 249 226 175
+            emphasis_2 203 166 247
+            emphasis_3 137 180 250
+        }
+        // Focused pane border + title — Mauve
+        frame_selected {
+            base 203 166 247
+            background 30 30 46
+            emphasis_0 148 226 213
+            emphasis_1 249 226 175
+            emphasis_2 203 166 247
+            emphasis_3 137 180 250
+        }
+        // Search / highlight — Yellow
+        frame_highlight {
+            base 249 226 175
+            background 30 30 46
+            emphasis_0 249 226 175
+            emphasis_1 148 226 213
+            emphasis_2 203 166 247
+            emphasis_3 137 180 250
+        }
+        // Success indicator — Teal instead of green
+        exit_code_success {
+            base 148 226 213
+            background 30 30 46
+            emphasis_0 148 226 213
+            emphasis_1 203 166 247
+            emphasis_2 137 180 250
+            emphasis_3 249 226 175
+        }
+        exit_code_error {
+            base 243 139 168
+            background 30 30 46
+            emphasis_0 243 139 168
+            emphasis_1 250 179 135
+            emphasis_2 249 226 175
+            emphasis_3 203 166 247
+        }
+        // Collaborator cursor colors — Catppuccin accent set
+        multiplayer_user_colors {
+            player_1 148 226 213
+            player_2 203 166 247
+            player_3 249 226 175
+            player_4 137 180 250
+            player_5 250 179 135
+            player_6 243 139 168
+            player_7 147 153 178
+            player_8 148 226 213
+            player_9 205 214 244
+            player_10 203 166 247
+        }
+    }
+}

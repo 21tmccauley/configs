@@ -1,7 +1,10 @@
 window-save-state = always
 unfocused-split-opacity = 0.75
 
-font-family = JetBrains Mono
+# Catppuccin Mocha — matches starship / zellij / helix / bat / btop / yazi / fzf / lazygit
+theme = Catppuccin Mocha
+
+font-family = JetBrainsMono Nerd Font
 font-thicken = true
 font-thicken-strength = 2
 
@@ -10,9 +13,18 @@ window-padding-y = 8
 
 cursor-style = block
 cursor-style-blink = false
+# Unify the accent: mauve cursor matches the starship prompt arrow & lazygit border.
+cursor-color = #cba6f7
+cursor-text = #1e1e2e
 
 copy-on-select = clipboard
 clipboard-trim-trailing-spaces = true
+
+# Send Option+Left/Right as Alt+Arrow (CSI) so Zellij can use them for pane
+# navigation. Overrides Ghostty's default word-jump (esc:b / esc:f) — esc:f was
+# being read by Zellij as "Alt f" (toggle floating pane).
+keybind = alt+arrow_left=csi:1;3D
+keybind = alt+arrow_right=csi:1;3C
 
 
 

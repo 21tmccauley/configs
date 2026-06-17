@@ -1,0 +1,22 @@
+# ~/.config/helix/config.toml
+# Catppuccin Mocha — matches the Ghostty / Zellij / yazi / lazygit / starship / bat / btop theme.
+theme = "catppuccin_mocha"
+
+[editor]
+true-color = true
+color-modes = true
+cursorline = true
+
+[editor.cursor-shape]
+insert = "bar"
+normal = "block"
+select = "underline"
+
+[editor.statusline]
+left = ["mode", "spinner", "file-name", "read-only-indicator", "file-modification-indicator"]
+right = ["diagnostics", "version-control", "selections", "position", "file-encoding", "file-type"]
+
+[keys.normal.space]
+# Space m → render the current Markdown file with tiki in a floating Zellij
+# pane. Scroll inside it, press q to close (the pane auto-closes). Inside Zellij.
+m = ':sh zellij run --floating --close-on-exit --name tiki -- tiki "%{buffer_name}"'

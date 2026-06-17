@@ -1,0 +1,45 @@
+// ~/.config/zellij/layouts/dev.kdl
+// A terminal "IDE" workspace.  Launch with:  zellij --layout dev   (or: dev)
+//
+//  ┌──────────┬───────────────────────────────┐
+//  │          │            editor             │   tab 1: code
+//  │  files   │            (Helix)            │   tab 2: git   (lazygit)
+//  │  (yazi)  ├───────────────────────────────┤   tab 3: shell
+//  │          │           terminal            │
+//  └──────────┴───────────────────────────────┘
+
+layout {
+    // Every tab gets the tab bar on top and the keybinding status bar below.
+    default_tab_template {
+        pane size=1 borderless=true {
+            plugin location="zellij:tab-bar"
+        }
+        children
+        pane size=1 borderless=true {
+            plugin location="zellij:status-bar"
+        }
+    }
+
+    // ── Tab 1: editing ──────────────────────────────────────────
+    tab name="code" focus=true {
+        pane split_direction="vertical" {
+            pane size="20%" name="files" command="yazi"
+            pane split_direction="horizontal" {
+                pane name="editor" focus=true command="hx" {
+                    args "."
+                }
+                pane size="25%" name="terminal"
+            }
+        }
+    }
+
+    // ── Tab 2: git (lazygit gets a full tab so it has room) ──────
+    tab name="git" {
+        pane name="lazygit" command="lazygit"
+    }
+
+    // ── Tab 3: a clean full-width shell ─────────────────────────
+    tab name="shell" {
+        pane name="terminal"
+    }
+}

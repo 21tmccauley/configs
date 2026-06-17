@@ -124,11 +124,13 @@ elif [ -x "/usr/local/bin/brew" ]; then
     eval "$(/usr/local/bin/brew shellenv)"
 fi
 
-# Aliases for modern tools
-alias ls="eza --icons"
-alias ll="eza --icons -l"
-alias tree="eza --icons --tree"
-alias cat="bat --paging=never"
+# Aliases for modern tools (interactive-only: eza/bat probe terminal and hang in non-TTY)
+if [[ -o interactive ]]; then
+    alias ls="eza --icons"
+    alias ll="eza --icons -l"
+    alias tree="eza --icons --tree"
+    alias cat="bat --paging=never"
+fi
 
 # General aliases
 alias ..="cd .."
@@ -138,11 +140,33 @@ alias df="df -h"
 alias du="du -sh"
 alias mkdir="mkdir -p"
 
+# Zellij — terminal IDE workspace (Helix + yazi + lazygit + shell)
+#   dev  → open the "dev" workspace; creates it (with the layout) if missing,
+#          otherwise re-attaches to the running/saved one.
+dev() {
+    if ! zellij list-sessions -s 2>/dev/null | grep -qx 'dev'; then
+        zellij --layout dev attach --create-background dev 2>/dev/null
+    fi
+    zellij attach --force-run-commands dev
+}
+
+# Use Helix as the default editor (git commits, $EDITOR-aware tools, etc.)
+export EDITOR="hx"
+export VISUAL="hx"
+
 # Init Starship
 eval "$(starship init zsh)"
 
 # Init Zoxide
 eval "$(zoxide init zsh)"
+
+# fzf — Catppuccin Mocha colors
+export FZF_DEFAULT_OPTS="
+  --color=fg:#cdd6f4,bg:#1e1e2e,hl:#f38ba8
+  --color=fg+:#cdd6f4,bg+:#313244,hl+:#f38ba8
+  --color=border:#6c7086,header:#f38ba8,gutter:#1e1e2e
+  --color=spinner:#f5e0dc,info:#cba6f7,separator:#6c7086
+  --color=pointer:#f5e0dc,marker:#b4befe,prompt:#cba6f7"
 
 # Make fzf use bat for file previews
 export FZF_CTRL_T_OPTS="
@@ -153,6 +177,6 @@ export FZF_CTRL_R_OPTS="--reverse --preview 'echo {}' --preview-window=down:3:wr
 export FZF_ALT_C_OPTS="--preview 'eza --tree --color=always {} | head -100'"
 # --- CUSTOM CONFIG END ---
 
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
 
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh

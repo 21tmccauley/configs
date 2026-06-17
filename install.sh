@@ -42,6 +42,13 @@ ln -sf "$CONFIGS_DIR/starship/starship.toml" "$HOME/.config/starship.toml"
 ln -sf "$CONFIGS_DIR/ghostty/config" "$HOME/.config/ghostty/config"
 ln -sf "$CONFIGS_DIR/stormy/stormy.toml" "$HOME/.config/stormy/stormy.toml"
 
+# Whole-directory symlinks for multi-file tool configs (theme/, flavors/, layouts/).
+# -n keeps re-runs idempotent (treats an existing symlink as a file, not a dir to nest into).
+mkdir -p "$HOME/.config"
+for tool in lazygit zellij helix bat btop yazi; do
+  ln -sfn "$CONFIGS_DIR/$tool" "$HOME/.config/$tool"
+done
+
 echo "==> Installing fzf key bindings..."
 "$(brew --prefix)/opt/fzf/install" --key-bindings --completion --no-update-rc --no-bash --no-fish
 

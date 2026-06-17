@@ -1,0 +1,5 @@
+# ~/.config/yazi/theme.toml
+# Catppuccin Mocha flavor (installed via: ya pkg add yazi-rs/flavors:catppuccin-mocha)
+# Matches Ghostty / Zellij / Helix / lazygit / starship / bat / btop / fzf.
+[flavor]
+dark = "catppuccin-mocha"

@@ -1,0 +1,32 @@
+# ~/.config/lazygit/config.yml
+# Catppuccin Mocha — matches Ghostty / starship / zellij / helix / bat / btop / yazi / fzf.
+gui:
+  theme:
+    activeBorderColor:
+      - "#cba6f7" # mauve — matches the starship prompt arrow & Ghostty cursor
+      - bold
+    inactiveBorderColor:
+      - "#45475a" # surface1
+    searchingActiveBorderColor:
+      - "#f9e2af" # yellow
+      - bold
+    optionsTextColor:
+      - "#89b4fa" # blue
+    selectedLineBgColor:
+      - "#45475a" # surface1
+    inactiveViewSelectedLineBgColor:
+      - "#313244" # surface0
+    cherryPickedCommitBgColor:
+      - "#45475a" # surface1
+    cherryPickedCommitFgColor:
+      - "#94e2d5" # teal
+    markedBaseCommitBgColor:
+      - "#45475a" # surface1
+    markedBaseCommitFgColor:
+      - "#f9e2af" # yellow
+    unstagedChangesColor:
+      - "#f38ba8" # red
+    defaultFgColor:
+      - "#cdd6f4" # text
+  authorColors:
+    "*": "#cba6f7" # mauve
