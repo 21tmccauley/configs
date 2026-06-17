@@ -16,6 +16,11 @@ select = "underline"
 left = ["mode", "spinner", "file-name", "read-only-indicator", "file-modification-indicator"]
 right = ["diagnostics", "version-control", "selections", "position", "file-encoding", "file-type"]
 
+[editor.file-picker]
+# Show dotfiles/dotfolders (e.g. .claude/skills/) in the Space-f picker.
+# Defaults to true = "ignore hidden files"; false makes them visible.
+hidden = false
+
 [keys.normal.space]
 # Space m → render the current Markdown file with tiki in a floating Zellij
 # pane. Scroll inside it, press q to close (the pane auto-closes). Inside Zellij.
