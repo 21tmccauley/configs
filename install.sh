@@ -1,4 +1,6 @@
 #!/bin/bash
+# Bootstrap a fresh Mac: install every tool and symlink every config in this repo.
+# Safe to re-run — each step is idempotent.
 set -e
 
 CONFIGS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -58,8 +60,16 @@ export NVM_DIR="$HOME/.nvm"
 nvm install --lts
 nvm alias default lts/*
 
+echo "==> Installing Python CLI tools via uv..."
+# `uv` is not a valid Brewfile directive, so install uv-managed tools here.
+# `uv tool install` is idempotent (no-ops if already present).
+uv tool install gcalcli
+
 echo "==> Applying macOS defaults..."
 bash "$CONFIGS_DIR/macos/defaults.sh"
 
 echo ""
-echo "Done! Restart your terminal or run: source ~/.zshrc"
+echo "Done! Next steps:"
+echo "  • Restart your terminal (or run: source ~/.zshrc)"
+echo "  • Set the terminal font to 'JetBrainsMono Nerd Font' for icons"
+echo "  • Run 'dev' to open the Zellij IDE workspace (yazi + Helix + lazygit)"

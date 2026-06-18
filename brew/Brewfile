@@ -1,16 +1,43 @@
-brew "bat"
-brew "btop"
-brew "circumflex"
-brew "eza"
-brew "fzf"
-brew "glow"
-brew "llmfit"
-brew "neovim"
-brew "nvm"
-brew "python@3.14"
-brew "starship"
-brew "stormy"
-brew "uv"
-brew "zoxide"
-cask "font-jetbrains-mono-nerd-font"
-uv "gcalcli"
+# Brewfile — every CLI tool, TUI, and font this setup depends on.
+# Installed by install.sh via:  brew bundle install --file=brew/Brewfile
+# `brew bundle` is idempotent, so re-running only installs what's missing.
+
+# ── Taps ────────────────────────────────────────────────────────────────────
+tap "boolean-maybe/tap"   # provides: tiki
+
+# ── Editors ─────────────────────────────────────────────────────────────────
+brew "helix"              # modal editor (hx) — the default $EDITOR/$VISUAL
+brew "neovim"             # fallback editor
+
+# ── Terminal workspace / TUIs ───────────────────────────────────────────────
+brew "zellij"             # terminal multiplexer + the `dev` IDE workspace
+brew "yazi"               # file-manager TUI (files pane in the dev layout)
+brew "lazygit"            # git TUI (git tab in the dev layout)
+brew "btop"               # resource monitor
+
+# ── Shell & navigation ──────────────────────────────────────────────────────
+brew "starship"           # cross-shell prompt
+brew "zoxide"             # smarter `cd`
+brew "fzf"                # fuzzy finder (key bindings installed in install.sh)
+brew "eza"                # modern `ls` (needs the Nerd Font below for icons)
+brew "bat"                # `cat` with syntax highlighting
+
+# ── Markdown / reading ──────────────────────────────────────────────────────
+brew "tiki"               # Markdown renderer (Helix Space-m floating preview)
+brew "glow"               # Markdown renderer (pager)
+brew "circumflex"         # Hacker News reader (binary: clx)
+
+# ── Languages & package managers ────────────────────────────────────────────
+brew "python@3.14"        # Python
+brew "uv"                 # Python package/tool manager (installs gcalcli below)
+brew "nvm"                # Node version manager (Node LTS installed in install.sh)
+
+# ── Misc ────────────────────────────────────────────────────────────────────
+brew "stormy"             # minimal neofetch-like weather CLI
+brew "llmfit"             # find which LLMs run on your hardware
+
+# ── Fonts ───────────────────────────────────────────────────────────────────
+cask "font-jetbrains-mono-nerd-font"   # icon glyphs for eza / yazi / starship
+
+# Note: gcalcli (Google Calendar CLI) is a Python tool installed via
+# `uv tool install gcalcli` in install.sh — `uv` is not a Brewfile directive.
