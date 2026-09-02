@@ -1,9 +1,18 @@
 # Brewfile — every CLI tool, TUI, and font this setup depends on.
 # Installed by install.sh via:  brew bundle install --file=brew/Brewfile
 # `brew bundle` is idempotent, so re-running only installs what's missing.
+#
+# Homebrew 6 refuses to load formulae from third-party taps until they are
+# trusted, so install.sh runs `brew trust` for the ones below before it
+# gets here. Adding a new third-party formula means adding it there too.
 
 # ── Taps ────────────────────────────────────────────────────────────────────
+tap "21tmccauley/tap"     # provides: pfy, paramify-fetchers
 tap "boolean-maybe/tap"   # provides: tiki
+tap "charmbracelet/tap"   # provides: crush
+tap "derailed/k9s"        # provides: k9s
+tap "devenjarvis/tap"     # provides: lathe (cask)
+tap "hashicorp/tap"       # provides: terraform
 
 # ── Editors ─────────────────────────────────────────────────────────────────
 brew "helix"              # modal editor (hx) — the default $EDITOR/$VISUAL
@@ -11,6 +20,7 @@ brew "neovim"             # fallback editor
 
 # ── Terminal workspace / TUIs ───────────────────────────────────────────────
 brew "zellij"             # terminal multiplexer + the `dev` IDE workspace
+brew "tmux"               # multiplexer for remote/ssh sessions
 brew "yazi"               # file-manager TUI (files pane in the dev layout)
 brew "lazygit"            # git TUI (git tab in the dev layout)
 brew "btop"               # resource monitor
@@ -21,23 +31,70 @@ brew "zoxide"             # smarter `cd`
 brew "fzf"                # fuzzy finder (key bindings installed in install.sh)
 brew "eza"                # modern `ls` (needs the Nerd Font below for icons)
 brew "bat"                # `cat` with syntax highlighting
+brew "dust"               # `du` with a visual tree
+brew "tldr"               # short-form man pages
 
 # ── Markdown / reading ──────────────────────────────────────────────────────
 brew "tiki"               # Markdown renderer (Helix Space-m floating preview)
 brew "glow"               # Markdown renderer (pager)
+brew "fancy-cat"          # PDF/image viewer inline in Ghostty
 brew "circumflex"         # Hacker News reader (binary: clx)
 
 # ── Languages & package managers ────────────────────────────────────────────
 brew "python@3.14"        # Python
-brew "uv"                 # Python package/tool manager (installs gcalcli below)
-brew "nvm"                # Node version manager (Node LTS installed in install.sh)
+brew "uv"                 # Python package/tool manager (tools in install.sh)
+brew "pipx"               # isolated installs for Python apps uv can't take
+brew "nvm"                # Node version manager (Node LTS in install.sh)
+brew "pnpm"               # Node package manager
+brew "go"                 # Go toolchain (go install targets in install.sh)
+brew "rust"               # Rust toolchain
+
+# ── Language servers, linters & debuggers ───────────────────────────────────
+brew "gopls"                          # Go LSP
+brew "delve"                          # Go debugger (dlv)
+brew "bash-language-server"           # Bash LSP
+brew "lua-language-server"            # Lua LSP
+brew "marksman"                       # Markdown LSP
+brew "taplo"                          # TOML LSP + formatter
+brew "yaml-language-server"           # YAML LSP
+brew "vscode-langservers-extracted"   # HTML/CSS/JSON/ESLint LSPs
+brew "shellcheck"                     # shell linter
+
+# ── Cloud & infra ───────────────────────────────────────────────────────────
+brew "hashicorp/tap/terraform"  # IaC
+brew "azure-cli"          # Azure (az)
+brew "helm"               # Kubernetes package manager
+brew "k9s"                # Kubernetes TUI
+brew "kind"               # local Kubernetes in Docker
+brew "eksctl"             # EKS cluster management
+brew "flyctl"             # Fly.io deploys
+brew "localstack"         # local AWS emulation
+brew "rclone"             # cloud storage sync
+
+# ── Git & code tooling ──────────────────────────────────────────────────────
+brew "gh"                 # GitHub CLI — also the git credential helper
+brew "gitleaks"           # secret scanning
+brew "oasdiff"            # OpenAPI spec diffing
+brew "tokei"              # line-count stats
+brew "vhs"                # scripted terminal GIF recording
+
+# ── AI / LLM ────────────────────────────────────────────────────────────────
+brew "ollama"             # local model runner (models re-pulled, not synced)
+brew "crush"              # Charm's terminal AI coding agent
+brew "llmfit"             # find which LLMs run on your hardware
+
+# ── Paramify ────────────────────────────────────────────────────────────────
+brew "pfy"                # Paramify CLI
+brew "paramify-fetchers"  # evidence fetchers CLI
 
 # ── Misc ────────────────────────────────────────────────────────────────────
 brew "stormy"             # minimal neofetch-like weather CLI
-brew "llmfit"             # find which LLMs run on your hardware
 
-# ── Fonts ───────────────────────────────────────────────────────────────────
+# ── Fonts & GUI ─────────────────────────────────────────────────────────────
 cask "font-jetbrains-mono-nerd-font"   # icon glyphs for eza / yazi / starship
+cask "gcloud-cli"                      # Google Cloud SDK
+cask "lathe"                           # devenjarvis/tap
 
-# Note: gcalcli (Google Calendar CLI) is a Python tool installed via
-# `uv tool install gcalcli` in install.sh — `uv` is not a Brewfile directive.
+# Note: Python CLI tools (gcalcli, ruff, ty) install via `uv tool install` and
+# Go tools (helm-ls, terraform-ls) via `go install`, both in install.sh —
+# neither is a Brewfile directive.

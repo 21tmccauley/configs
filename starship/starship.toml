@@ -53,6 +53,10 @@ symbol = " "
 style = "bold green"
 
 [python]
+# No $version: resolving it costs two ~0.5s `python --version` execs (SentinelOne
+# hooks every exec on this box), which blew past command_timeout and logged warnings
+# without ever rendering a version. $virtualenv comes from the env var, so it's free.
+format = "via [${symbol}(\\($virtualenv\\) )]($style)"
 symbol = " "
 style = "bold yellow"
 

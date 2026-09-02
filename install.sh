@@ -15,6 +15,25 @@ if [ -x "/opt/homebrew/bin/brew" ]; then
   eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
 
+echo "==> Tapping and trusting third-party taps..."
+# Homebrew 6 refuses to load formulae/casks from non-official taps until they
+# are trusted, which would stop the `brew bundle install` below. Tapping has to
+# happen first so the formula names resolve. Keep both lists in sync with the
+# tap entries in brew/Brewfile.
+for t in 21tmccauley/tap boolean-maybe/tap charmbracelet/tap derailed/k9s \
+         devenjarvis/tap hashicorp/tap; do
+  brew tap "$t"
+done
+
+brew trust --formula \
+  21tmccauley/tap/paramify-fetchers \
+  21tmccauley/tap/pfy \
+  boolean-maybe/tap/tiki \
+  charmbracelet/tap/crush \
+  derailed/k9s/k9s \
+  hashicorp/tap/terraform
+brew trust --cask devenjarvis/tap/lathe
+
 echo "==> Installing Homebrew packages..."
 brew bundle install --file="$CONFIGS_DIR/brew/Brewfile"
 
@@ -63,7 +82,14 @@ nvm alias default lts/*
 echo "==> Installing Python CLI tools via uv..."
 # `uv` is not a valid Brewfile directive, so install uv-managed tools here.
 # `uv tool install` is idempotent (no-ops if already present).
-uv tool install gcalcli
+uv tool install gcalcli   # Google Calendar CLI
+uv tool install ruff      # Python linter/formatter
+uv tool install ty        # Python type checker
+
+echo "==> Installing Go tools..."
+# Language servers that ship as Go modules rather than formulae.
+go install github.com/mrjosh/helm-ls@latest
+go install github.com/hashicorp/terraform-ls@latest
 
 echo "==> Applying macOS defaults..."
 bash "$CONFIGS_DIR/macos/defaults.sh"
@@ -73,3 +99,10 @@ echo "Done! Next steps:"
 echo "  • Restart your terminal (or run: source ~/.zshrc)"
 echo "  • Set the terminal font to 'JetBrainsMono Nerd Font' for icons"
 echo "  • Run 'dev' to open the Zellij IDE workspace (yazi + Helix + lazygit)"
+echo ""
+echo "Still manual — nothing here carries credentials or local state:"
+echo "  • gh auth login          (also the git credential helper)"
+echo "  • aws configure          then: aws eks update-kubeconfig --name paramify-demo --region us-east-1"
+echo "  • az login / gcloud auth login / fly auth login"
+echo "  • ollama pull <models>   (models are not synced)"
+echo "  • GUI apps not in the Brewfile: Ghostty, Cursor, Raycast, Docker Desktop, Slack"

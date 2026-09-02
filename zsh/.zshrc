@@ -103,8 +103,23 @@ source $ZSH/oh-my-zsh.sh
 # alias zshconfig="mate ~/.zshrc"
 # alias ohmyzsh="mate ~/.oh-my-zsh"
 export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
-[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+
+# Deliberately NOT sourcing nvm.sh at startup. Doing so costs ~46s per shell here:
+# nvm forks 100+ subprocesses resolving the `lts/*` default alias, and every process
+# launch on this machine pays ~0.3s to SentinelOne's exec hook. Instead, put the
+# newest installed node on PATH with a glob (no subprocesses at all), and load nvm
+# itself lazily on first use.
+_nvm_bin=("$NVM_DIR"/versions/node/*/bin(N/om[1]))   # N=skip if none, /=dirs, om=newest first
+(( $#_nvm_bin )) && path=("$_nvm_bin[1]" $path)
+unset _nvm_bin
+
+# First `nvm` call pays the load cost, then hands off to the real function.
+nvm() {
+    unset -f nvm
+    [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+    [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"
+    nvm "$@"
+}
 
 
 # --- CUSTOM CONFIG START ---
