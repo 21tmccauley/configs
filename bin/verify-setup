@@ -1,0 +1,113 @@
+#!/bin/bash
+# Check that a freshly bootstrapped Mac actually came up correctly.
+#
+# Run after install.sh and after restoring the migration bundle. Every check is
+# read-only. Exit status is the number of failures, so `verify-setup && echo ok`
+# works. Paste the output somewhere useful if something is wrong — each failure
+# line says what to do about it.
+
+pass=0; fail=0; warn=0
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$1"; pass=$((pass+1)); }
+no()   { printf '  \033[31m✗\033[0m %s\n     → %s\n' "$1" "$2"; fail=$((fail+1)); }
+meh()  { printf '  \033[33m!\033[0m %s\n     → %s\n' "$1" "$2"; warn=$((warn+1)); }
+head_() { printf '\n\033[1m%s\033[0m\n' "$1"; }
+
+head_ "Shell and tools"
+for c in brew git gh zsh starship fzf uv; do
+  if command -v "$c" >/dev/null 2>&1; then ok "$c on PATH"
+  else no "$c missing" "re-run install.sh; check brew bundle output"; fi
+done
+
+head_ "Dotfile symlinks"
+check_link() {
+  if [ -L "$1" ] && [ -e "$1" ]; then ok "$(echo "$1" | sed "s|$HOME|~|")"
+  elif [ -e "$1" ]; then meh "$(echo "$1" | sed "s|$HOME|~|") is a real file, not a link" "install.sh saved a .bak and relinks on re-run"
+  else no "$(echo "$1" | sed "s|$HOME|~|") missing" "re-run install.sh"; fi
+}
+for l in "$HOME/.zshrc" "$HOME/.zprofile" "$HOME/.gitconfig" \
+         "$HOME/.config/git/id-personal" "$HOME/.config/git/identity-map" \
+         "$HOME/.config/git/hooks" "$HOME/.local/bin/add-engagement" \
+         "$HOME/.claude/settings.json" "$HOME/.claude/CLAUDE.md" \
+         "$HOME/.claude/skills" "$HOME/.config/ccstatusline"; do
+  check_link "$l"
+done
+
+head_ "Git identity (useConfigOnly makes an unmatched directory fail to commit)"
+[ "$(git config --global --get user.useConfigOnly)" = "true" ] \
+  && ok "useConfigOnly is on" || meh "useConfigOnly is not set" "check ~/.gitconfig is the repo's copy"
+# An includeIf "gitdir:" condition is only evaluated when git is operating
+# inside a repository — asking in a plain directory always comes back empty and
+# looks like a missing rule. So probe with a throwaway repo and clean it up.
+id_in() {
+  d="$2"; probe="$d/.verify-setup-probe"
+  if ! mkdir -p "$probe" 2>/dev/null; then
+    meh "$1 not checkable" "cannot create a probe directory there"; return
+  fi
+  git -C "$probe" init -q 2>/dev/null
+  got=$(git -C "$probe" config --get user.email 2>/dev/null)
+  rm -rf "$probe"
+  if [ "$got" = "$3" ]; then ok "$1 -> $got"
+  elif [ -z "$got" ]; then no "$1 has NO identity" "add an includeIf for it in git/.gitconfig, or commits will fail"
+  else no "$1 -> $got (expected $3)" "check includeIf order in git/.gitconfig"; fi
+}
+id_in "~/Documents"        "$HOME/Documents"        "tatemccauley@gmail.com"
+id_in "~/configs"          "$HOME/configs"          "tatemccauley@gmail.com"
+[ -f "$HOME/.config/git/id-epicor" ] && \
+  id_in "~/Documents/Epicor" "$HOME/Documents/Epicor" "tate.mccauley-ext+epicor@epicor.com"
+
+hp=$(git config --global --get core.hooksPath)
+if [ -x "${hp/#\~/$HOME}/pre-push" ]; then ok "pre-push hook is executable at $hp"
+else no "pre-push hook not found via core.hooksPath ($hp)" "re-run install.sh"; fi
+
+head_ "SSH and GitHub (not carried by the repo — copy ~/.ssh by hand)"
+for k in id_21tmccauley id_epicor; do
+  [ -f "$HOME/.ssh/$k" ] && ok "key $k present" || meh "key $k missing" "copy from the old machine, or re-register a new one"
+done
+if [ -f "$HOME/.ssh/config" ]; then ok "~/.ssh/config present"
+else no "~/.ssh/config missing" "without the github-personal alias every push fails"; fi
+for alias_ in github-personal github-epicor; do
+  if grep -q "^Host $alias_\$" "$HOME/.ssh/config" 2>/dev/null; then
+    out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 -T "git@$alias_" 2>&1)
+    if echo "$out" | grep -q "successfully authenticated"; then
+      ok "$alias_ authenticates as $(echo "$out" | sed -n 's/^Hi \([^!]*\)!.*/\1/p')"
+    else no "$alias_ cannot authenticate" "add ~/.ssh/$([ "$alias_" = github-personal ] && echo id_21tmccauley || echo id_epicor).pub to that GitHub account"; fi
+  fi
+done
+gh auth status >/dev/null 2>&1 && ok "gh is authenticated" || no "gh not authenticated" "run: gh auth login"
+
+head_ "Claude Code"
+if [ -f "$HOME/.claude/settings.json" ] && python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$HOME/.claude/settings.json" 2>/dev/null; then
+  model=$(python3 -c "import json;print(json.load(open('$HOME/.claude/settings.json')).get('model','?'))")
+  ok "settings.json parses (model: $model)"
+else no "settings.json missing or invalid JSON" "re-run install.sh"; fi
+if [ -f "$HOME/.config/ccstatusline/settings.json" ]; then ok "ccstatusline config present"
+else no "ccstatusline config missing" "statusline will fall back to the default bar"; fi
+[ -f "$HOME/.claude.json" ] && ok "~/.claude.json present (MCP servers)" \
+  || no "~/.claude.json missing" "restore it from the migration bundle"
+n=$(find "$HOME/.claude/projects" -path '*memory*' -name '*.md' 2>/dev/null | wc -l | tr -d ' ')
+if [ "$n" -ge 100 ]; then ok "$n memory files restored"
+elif [ "$n" -gt 0 ]; then meh "only $n memory files found (expected ~128)" "check the bundle copied every project directory"
+else no "no memory files" "restore claude/memory/ from the bundle into ~/.claude/projects/<project>/memory/"; fi
+
+# Memory directories are named from absolute paths, so a different username
+# silently orphans all of them — the files exist but Claude Code never looks there.
+if [ -d "$HOME/.claude/projects" ] && [ "$n" -gt 0 ]; then
+  if find "$HOME/.claude/projects" -maxdepth 1 -type d -name "-Users-$(whoami)-*" | grep -q .; then
+    ok "memory directories match this username ($(whoami))"
+  else
+    no "memory directories are named for a different user" \
+       "rename ~/.claude/projects/-Users-<old>-* to -Users-$(whoami)-* or Claude Code will not find them"
+  fi
+fi
+
+head_ "Decision log"
+db="$HOME/Documents/claude-mcp/decision-log/decisions.db"
+[ -f "$db" ] && ok "decisions.db present ($(du -h "$db" | cut -f1))" \
+  || no "decisions.db missing" "restore it from the bundle to ~/Documents/claude-mcp/decision-log/"
+[ -x "$HOME/Documents/claude-mcp/decision-log/.venv/bin/python" ] \
+  && ok "decision-log venv built" \
+  || no "decision-log venv missing" "the SessionEnd hook cannot run; build it in ~/Documents/claude-mcp/decision-log"
+
+printf '\n\033[1m%s passed, %s failed, %s warnings\033[0m\n' "$pass" "$fail" "$warn"
+[ "$fail" -eq 0 ] && printf 'Setup looks good.\n'
+exit "$fail"
