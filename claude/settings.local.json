@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git clone *)",
+      "Bash(bash install.sh)",
+      "Bash(go version *)",
+      "Bash(which -a claude 2>&1; echo \"---\"; ls -la ~/.claude/local/claude 2>&1; echo \"---\"; ls -la /opt/homebrew/bin/claude /usr/local/bin/claude 2>&1)"
+    ]
+  }
+}

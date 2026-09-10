@@ -80,6 +80,28 @@ for tool in lazygit zellij helix bat btop yazi; do
   ln -sfn "$CONFIGS_DIR/$tool" "$HOME/.config/$tool"
 done
 
+echo "==> Symlinking Claude Code config..."
+# Claude Code rewrites settings.json itself (changing model, toggling a plugin).
+# That normally follows the symlink and lands in the repo, which is what we
+# want, but an app that replaces the file instead of writing through it would
+# leave a real file here — so never overwrite one silently.
+link_or_back_up() {
+  target="$1"; source="$2"
+  if [ -e "$target" ] && [ ! -L "$target" ]; then
+    mv "$target" "$target.bak.$(date +%Y%m%d%H%M%S)"
+    echo "    kept existing $(basename "$target") as a .bak before linking"
+  fi
+  rm -rf "$target"
+  ln -sfn "$source" "$target"
+}
+
+mkdir -p "$HOME/.claude"
+for f in settings.json settings.local.json CLAUDE.md; do
+  [ -f "$CONFIGS_DIR/claude/$f" ] && link_or_back_up "$HOME/.claude/$f" "$CONFIGS_DIR/claude/$f"
+done
+link_or_back_up "$HOME/.claude/skills" "$CONFIGS_DIR/claude/skills"
+link_or_back_up "$HOME/.config/ccstatusline" "$CONFIGS_DIR/ccstatusline"
+
 echo "==> Installing fzf key bindings..."
 "$(brew --prefix)/opt/fzf/install" --key-bindings --completion --no-update-rc --no-bash --no-fish
 
@@ -119,4 +141,8 @@ echo "  • gh auth login          (also the git credential helper)"
 echo "  • aws configure          then: aws eks update-kubeconfig --name paramify-demo --region us-east-1"
 echo "  • az login / gcloud auth login / fly auth login"
 echo "  • ollama pull <models>   (models are not synced)"
+echo "  • Claude Code state that is NOT in this repo: ~/.claude.json (MCP"
+echo "    servers + per-project state) and ~/.claude/projects/*/memory/."
+echo "    Restore both from the migration bundle. The SessionEnd hook also"
+echo "    needs ~/Documents/claude-mcp cloned and its .venv built."
 echo "  • GUI apps not in the Brewfile: Ghostty, Cursor, Raycast, Docker Desktop, Slack"

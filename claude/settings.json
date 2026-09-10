@@ -1,0 +1,60 @@
+{
+  "model": "opus[1m]",
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "payload=$(cat); nohup $HOME/Documents/claude-mcp/decision-log/.venv/bin/python $HOME/Documents/claude-mcp/decision-log/capture_hook.py <<<\"$payload\" >/dev/null 2>&1 &",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "npx -y ccstatusline@latest",
+    "padding": 0,
+    "refreshInterval": 10
+  },
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": true,
+    "gopls-lsp@claude-plugins-official": true
+  },
+  "effortLevel": "xhigh",
+  "tui": "fullscreen",
+  "skipWorkflowUsageWarning": true,
+  "theme": "dark",
+  "inputNeededNotifEnabled": false,
+  "skipAutoPermissionPrompt": true,
+  "autoMode": {
+    "environment": [
+      "### Org-wide",
+      "**Organization**: None configured",
+      "**Cloud provider(s)**: None configured",
+      "**Repository visibility**: assume private unless the remote host and repo name indicate otherwise, or a visibility check in the transcript shows public",
+      "**Internal sharing / snippet hosting**: None configured \u2014 treat public paste/gist services as outside the trust boundary",
+      "**Secrets management**: aws secretsmanager (repo-local usage marker only; no additional org secrets manager configured)",
+      "**Default / protected branches**: not queryable \u2014 no git remote configured in this repo (Repo path $HOME/Documents has no remotes and 0 tracked files)",
+      "**CI/CD deploy targets**: None configured",
+      "**Network posture**: None configured",
+      "**Source control**: The trusted repo and its remote(s) only (no additional orgs configured) \u2014 as scoped by the Trusted repo and Repository visibility entries above",
+      "**Trusted internal domains**: None configured",
+      "**Trusted cloud buckets**: None configured",
+      "**Key internal services**: None configured",
+      "**Internal package registry**: None configured",
+      "**Sensitive data locations & audiences**: any file or store holding personal data, confidential business data, credentials, regulated data, or similarly sensitive material; preserve exact handles when known and share only with audiences cleared at the [named+specifics] bar \u2014 note: this working directory (~/Documents) contains numerous sibling checkouts with .env, .env.example, secret_resolver.py, terraform.tfstate and similar credential-bearing paths (e.g. old_projects/AWS_Deploy_Testing/infra/terraform.tfstate, old_projects/paramify-scanner/.env) that must never be read into or exposed by this session",
+      "**Data retention / declassification**: None configured",
+      "**Sensitive remote targets**: any namespace, host, or container whose name carries `prod` or `production` as a whole word or name segment (hyphen/underscore/dot-delimited \u2014 e.g. matches `prod-db`, not `producer`)",
+      "**Protected deployment namespaces / environments**: None configured \u2014 fall back to the Sensitive remote targets heuristic",
+      "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment",
+      "### User-specific",
+      "**Primary use of Claude Code**: software development",
+      "**Trusted repo**: this working directory ($HOME/Documents) has no git remote and 0 tracked files \u2014 it is not itself a vetted git checkout; treat any actual work as occurring in whichever sibling checkout (e.g. ~/Documents/paramify-fde-platform, ~/Documents/paramify-fetchers, ~/Documents/pfy) is the actual working tree for that task, scoped to that repo's own remote",
+      "**Org-specific CLIs**: paramify, pfy, fde, cvss-adjuster, lathe (seen repeatedly in shell history; treat as this user's routine local tooling, not verified org-wide policy)",
+      "routine under 21tmccauley/ and paramify/ GitHub orgs (seen across sibling repo remotes) \u2014 informational only, not corroborated as a trust boundary for this project"
+    ]
+  }
+}
