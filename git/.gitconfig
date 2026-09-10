@@ -1,9 +1,34 @@
+# Identity is decided by directory — see ~/.config/git/id-*.
+#
+# useConfigOnly means git will NOT invent an identity from the hostname when no
+# rule matches: the commit fails instead. A repo outside the trees below is a
+# repo whose identity nobody has decided, and guessing is what mis-stamped 54
+# commits in paramify/paramify-fetchers.
 [user]
-	name = Tate McCauley
-	email = tate.mccauley@paramify.com
+	useConfigOnly = true
+
+# Order matters: later blocks override earlier ones. Broad default first,
+# engagement overrides after. Trailing slash = "this directory and everything
+# under it"; the /i suffix makes matching case-insensitive, which macOS needs.
+[includeIf "gitdir/i:~/Documents/"]
+	path = ~/.config/git/id-personal
+
+# This repo lives outside ~/Documents but is as personal as anything in it, and
+# useConfigOnly means an unmatched tree cannot commit at all rather than
+# guessing. Same for any other personal repo kept at the top level of $HOME.
+[includeIf "gitdir/i:~/configs/"]
+	path = ~/.config/git/id-personal
+
+# --- Client engagements. One block per engagement; add as they start. ---
+[includeIf "gitdir/i:~/Documents/Epicor/"]
+	path = ~/.config/git/id-epicor
+
+# Kept for any https remote not covered by the SSH aliases above.
 [credential "https://github.com"]
 	helper = 
 	helper = !/opt/homebrew/bin/gh auth git-credential
 [credential "https://gist.github.com"]
 	helper = 
 	helper = !/opt/homebrew/bin/gh auth git-credential
+[core]
+	hooksPath = ~/.config/git/hooks

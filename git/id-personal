@@ -1,0 +1,12 @@
+# Default identity: everything under ~/Documents that is not a client engagement.
+# Covers the paramify/* repos and personal repos alike — both are pushed from the
+# 21tmccauley account, which is what tatemccauley@gmail.com is registered to.
+[user]
+	name = Tate McCauley
+	email = tatemccauley@gmail.com
+
+# Send git over the personal SSH key regardless of how the remote is written, so
+# a plain `git clone https://github.com/...` in this tree still authenticates as
+# 21tmccauley rather than following gh's active account.
+[url "git@github-personal:"]
+	insteadOf = https://github.com/

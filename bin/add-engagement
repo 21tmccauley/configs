@@ -1,0 +1,76 @@
+#!/bin/zsh
+# Register a client engagement: its own commit identity, SSH key, and gh account,
+# all selected by directory so nothing has to be switched by hand.
+#
+#   add-engagement <Name> <email> <github-owner>
+#   add-engagement Acme tate.mccauley-ext+acme@acme.com acme-corp
+#
+# Name is the folder under ~/Documents. github-owner is the org or user that owns
+# their repos — the URL rewrite is scoped to it, because git picks the LONGEST
+# matching insteadOf and a bare https://github.com/ would tie with the default.
+
+set -e
+[[ $# -eq 3 ]] || { print -u2 "usage: add-engagement <Name> <email> <github-owner>"; exit 2; }
+name=$1; email=$2; owner=$3; slug=${name:l}
+
+alias_host="github-$slug"
+key="$HOME/.ssh/id_$slug"
+
+if [[ -f "$key" ]]; then
+  print "key exists, keeping: $key"
+else
+  ssh-keygen -t ed25519 -f "$key" -N "" -C "$alias_host" -q
+  print "generated key: $key"
+fi
+
+grep -q "^Host $alias_host\$" ~/.ssh/config 2>/dev/null || cat >> ~/.ssh/config <<EOF
+
+Host $alias_host
+  HostName github.com
+  User git
+  IdentityFile $key
+  IdentitiesOnly yes
+  AddKeysToAgent yes
+  UseKeychain yes
+EOF
+
+# Write the identity file into the configs repo and symlink it into place, so a
+# new engagement is carried to the next machine by `install.sh` like everything
+# else. Writing straight to ~/.config/git/ would leave it untracked, which is
+# how the identity setup came to exist on exactly one disk. ${0:A} resolves this
+# script through the ~/.local/bin symlink to its real home in the repo.
+configs_dir="${0:A:h:h}"
+cat > "$configs_dir/git/id-$slug" <<EOF
+# $name engagement.
+[user]
+	name = Tate McCauley
+	email = $email
+
+[url "git@$alias_host:$owner/"]
+	insteadOf = https://github.com/$owner/
+EOF
+
+ln -sf "$configs_dir/git/id-$slug" "$HOME/.config/git/id-$slug"
+
+grep -q "gitdir/i:~/Documents/$name/" ~/.gitconfig || cat >> ~/.gitconfig <<EOF
+
+[includeIf "gitdir/i:~/Documents/$name/"]
+	path = ~/.config/git/id-$slug
+EOF
+
+grep -q "^$alias_host " ~/.config/git/identity-map || print "$alias_host $email" >> ~/.config/git/identity-map
+
+mkdir -p "$HOME/Documents/$name" "$HOME/.config/gh-$slug"
+
+print ""
+print "Registered $name. Two manual steps remain:"
+print ""
+print "  1. Add this public key to the GitHub account that owns $owner:"
+print "     https://github.com/settings/keys"
+print ""
+print "     $(cat $key.pub)"
+print ""
+print "  2. Authenticate gh for this engagement (once):"
+print "     GH_CONFIG_DIR=~/.config/gh-$slug gh auth login"
+print ""
+print "Then clone into ~/Documents/$name/ and everything routes automatically."

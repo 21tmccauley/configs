@@ -1,0 +1,75 @@
+#!/bin/sh
+# Refuse to push commits stamped with the wrong identity for this remote.
+#
+# The per-directory includeIf rules in ~/.gitconfig decide identity correctly for
+# repos that live where they are expected to. This catches the cases they cannot:
+# a client repo cloned outside its engagement directory, a stale `git config
+# --local user.email` overriding everything, or a new engagement whose rules have
+# not been registered yet. Identity mistakes are invisible until someone reads the
+# commit log, so the cheap place to catch them is before the push.
+
+remote_url="$2"
+
+# Which identity belongs on this remote, from ~/.config/git/identity-map so that
+# adding an engagement is one line of data rather than an edit to this script.
+map="$HOME/.config/git/identity-map"
+expected=""
+mine=""
+if [ -r "$map" ]; then
+  while read -r alias email; do
+    case "$alias" in ''|\#*) continue ;; esac
+    mine="$mine $email"
+    case "$remote_url" in *"$alias":*) expected="$email" ;; esac
+  done < "$map"
+fi
+# Historical identities: still mine, so a commit carrying one is worth catching,
+# but they are never the expected answer for any remote.
+mine="$mine tate.mccauley@paramify.com"
+
+stdin_copy=$(mktemp); cat > "$stdin_copy"
+
+if [ -n "$expected" ]; then
+  zero=$(git hash-object --stdin </dev/null | tr '[:xdigit:]' '0')
+  bad=""
+  while read -r _local_ref local_sha _remote_ref remote_sha; do
+    [ "$local_sha" = "$zero" ] && continue                 # branch deletion
+    # Always exclude anything already on a remote-tracking branch, rather than
+    # diffing against the remote head. A push that merges upstream history drags
+    # in hundreds of old commits — including my own, stamped with whichever
+    # identity was right for THAT repo — and diffing would flag every one of
+    # them. What this hook is actually asking is "am I about to publish new work
+    # under the wrong name", so the range is commits that exist nowhere yet.
+    range="$local_sha --not --remotes"
+    # shellcheck disable=SC2086
+    for email in $(git rev-list $range --format='%ae' 2>/dev/null | grep -v '^commit ' | sort -u); do
+      case " $mine " in
+        *" $email "*) [ "$email" != "$expected" ] && bad="$bad $email" ;;
+      esac
+    done
+  done < "$stdin_copy"
+
+  if [ -n "$bad" ]; then
+    echo "pre-push: identity mismatch for $remote_url" >&2
+    echo "  expected: $expected" >&2
+    echo "  found:   $(echo "$bad" | tr ' ' '\n' | sort -u | tr '\n' ' ')" >&2
+    echo "" >&2
+    echo "  Fix the identity, then rewrite the commits, e.g.:" >&2
+    echo "    git config user.email $expected" >&2
+    echo "    git commit --amend --reset-author --no-edit     # last commit only" >&2
+    echo "" >&2
+    echo "  To push anyway: git push --no-verify" >&2
+    rm -f "$stdin_copy"
+    exit 1
+  fi
+fi
+
+# Chain to a repo-local pre-push if one exists, so this does not silently
+# disable hooks a project installs later.
+local_hook="$(git rev-parse --git-path hooks/pre-push 2>/dev/null)"
+if [ -x "$local_hook" ] && [ "$local_hook" != "$0" ]; then
+  "$local_hook" "$@" < "$stdin_copy"; status=$?
+  rm -f "$stdin_copy"; exit $status
+fi
+
+rm -f "$stdin_copy"
+exit 0

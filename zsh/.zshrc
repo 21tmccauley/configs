@@ -195,3 +195,24 @@ export FZF_ALT_C_OPTS="--preview 'eza --tree --color=always {} | head -100'"
 export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
 
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+
+# --- GitHub account routing by directory -------------------------------------
+# git identity and push auth are handled by ~/.gitconfig includeIf rules and the
+# github-* SSH aliases. The gh CLI has neither: it keeps ONE globally active
+# account, so `gh pr create` in an engagement repo would use whatever was last
+# switched to. GH_CONFIG_DIR gives each engagement its own gh config and its own
+# auth, chosen by where you are rather than what you remember.
+# The engagement is the first path segment under ~/Documents; if a matching
+# ~/.config/gh-<name> exists, gh uses it. Registering an engagement therefore
+# needs no edit here — add-engagement creates the directory and that is enough.
+gh() {
+  local rel="${PWD#$HOME/Documents/}"
+  if [[ "$rel" != "$PWD" ]]; then
+    local dir="$HOME/.config/gh-${${rel%%/*}:l}"
+    if [[ -d "$dir" ]]; then
+      GH_CONFIG_DIR="$dir" command gh "$@"
+      return
+    fi
+  fi
+  command gh "$@"
+}

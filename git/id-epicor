@@ -1,0 +1,12 @@
+# Epicor FDE engagement. Registered to the tate-mccauley-ext_epicor account.
+[user]
+	name = Tate McCauley
+	email = tate.mccauley-ext+epicor@epicor.com
+
+# Scoped to the client's GitHub owner, NOT a bare https://github.com/. Git picks
+# the LONGEST matching insteadOf, so this beats the catch-all in id-personal;
+# two rules with the identical pattern are ambiguous and the wrong one wins.
+# One consequence worth knowing: add the owner here when the engagement gains a
+# second GitHub org, or its repos will route to the personal key.
+[url "git@github-epicor:mnyquist_epicor/"]
+	insteadOf = https://github.com/mnyquist_epicor/

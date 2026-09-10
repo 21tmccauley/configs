@@ -58,6 +58,16 @@ ln -sf "$CONFIGS_DIR/zsh/.zshrc" "$HOME/.zshrc"
 ln -sf "$CONFIGS_DIR/zsh/.zprofile" "$HOME/.zprofile"
 [ -f "$CONFIGS_DIR/git/.gitconfig" ] && ln -sf "$CONFIGS_DIR/git/.gitconfig" "$HOME/.gitconfig"
 
+# Git identity: the per-directory rules in .gitconfig point at these, and
+# `user.useConfigOnly` makes a missing one fail every commit rather than fall
+# back to a guessed identity. Link them before anything tries to commit.
+mkdir -p "$HOME/.config/git" "$HOME/.local/bin"
+for f in "$CONFIGS_DIR"/git/id-* "$CONFIGS_DIR/git/identity-map" "$CONFIGS_DIR/git/ignore"; do
+  [ -f "$f" ] && ln -sf "$f" "$HOME/.config/git/$(basename "$f")"
+done
+ln -sfn "$CONFIGS_DIR/git/hooks" "$HOME/.config/git/hooks"
+ln -sf "$CONFIGS_DIR/bin/add-engagement" "$HOME/.local/bin/add-engagement"
+
 mkdir -p "$HOME/.config/ghostty" "$HOME/.config/stormy"
 ln -sf "$CONFIGS_DIR/starship/starship.toml" "$HOME/.config/starship.toml"
 ln -sf "$CONFIGS_DIR/ghostty/config" "$HOME/.config/ghostty/config"
@@ -101,6 +111,10 @@ echo "  • Set the terminal font to 'JetBrainsMono Nerd Font' for icons"
 echo "  • Run 'dev' to open the Zellij IDE workspace (yazi + Helix + lazygit)"
 echo ""
 echo "Still manual — nothing here carries credentials or local state:"
+echo "  • ~/.ssh/config + the id_* keys it names — copy by hand, or re-run"
+echo "    add-engagement per engagement and re-register the new public keys."
+echo "    The gitconfig rewrites github URLs through those aliases, so without"
+echo "    them every push fails and commits are stamped by the wrong account."
 echo "  • gh auth login          (also the git credential helper)"
 echo "  • aws configure          then: aws eks update-kubeconfig --name paramify-demo --region us-east-1"
 echo "  • az login / gcloud auth login / fly auth login"
