@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Keeps ~/.config/rex/autosave.lua running: a Rex layout snapshot every 30s.
+     Symlinked into ~/Library/LaunchAgents. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.tatemccauley.rex-autosave</string>
+  <key>ProgramArguments</key>
+  <!-- Rex updates install the CLI under a new Versions/<n>/ directory, so find
+       it at launch instead of hardcoding one (the last glob match wins). -->
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>for r in "$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions"/*/"Rex Server.app/Contents/MacOS/rex"; do :; done; exec "$r" --autostart=false do "$HOME/.config/rex/autosave.lua"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <!-- While Rex is down, retry once a minute rather than launchd's default 10s. -->
+  <key>ThrottleInterval</key>
+  <integer>60</integer>
+  <key>StandardErrorPath</key>
+  <string>/Users/tatemccauley/.local/state/rex-snapshots/autosave.log</string>
+  <key>StandardOutPath</key>
+  <string>/Users/tatemccauley/.local/state/rex-snapshots/autosave.log</string>
+</dict>
+</plist>
