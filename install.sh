@@ -76,7 +76,7 @@ ln -sf "$CONFIGS_DIR/stormy/stormy.toml" "$HOME/.config/stormy/stormy.toml"
 # Whole-directory symlinks for multi-file tool configs (theme/, flavors/, layouts/).
 # -n keeps re-runs idempotent (treats an existing symlink as a file, not a dir to nest into).
 mkdir -p "$HOME/.config"
-for tool in lazygit zellij helix bat btop yazi; do
+for tool in lazygit zellij helix bat btop yazi rex; do
   ln -sfn "$CONFIGS_DIR/$tool" "$HOME/.config/$tool"
 done
 
