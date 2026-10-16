@@ -1,0 +1,385 @@
+#!/usr/bin/env -S python3 -I
+"""rexboard: live status of every Claude (and anything else reporting status) across Rex,
+and a place to prompt any of them without leaving HQ.
+
+    rexboard            interactive board (runs in the HQ session)
+    rexboard --json     one snapshot as JSON, for the HQ Claude to read
+
+Each refresh is one `rex do status.lua` (Rex's view: tab, state, message,
+foreground pid) joined with ~/.claude/sessions/<pid>.json (the Claude's
+peer name, which SendMessage uses). One process per refresh on purpose:
+every exec costs ~0.3s on this machine.
+
+Prompting a Claude types the text into its pane and presses Enter (send.lua),
+so it lands exactly like something typed in that tab. It's refused while
+the Claude is `blocked`: a dialog is up, and typed text could answer it.
+"""
+
+import codecs
+import json
+import os
+import re
+import select
+import shutil
+import subprocess
+import sys
+import termios
+import time
+import tty
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+STATUS_LUA = HERE / "status.lua"
+SEND_LUA = HERE / "send.lua"
+CLAUDE_SESSIONS = Path.home() / ".claude" / "sessions"
+REX = shutil.which("rex") or os.path.join(os.environ.get("REX_BIN_DIR", ""), "rex")
+REFRESH = 2.0
+FIRST_ROW = 3  # screen line of the first row (1-based): header, blank, rows
+
+# Catppuccin Mocha, matching the rest of the terminal stack.
+C = {
+    "text": (205, 214, 244), "sub": (166, 173, 200), "dim": (108, 112, 134),
+    "mauve": (203, 166, 247), "red": (243, 139, 168), "peach": (250, 179, 135),
+    "yellow": (249, 226, 175), "teal": (148, 226, 213), "blue": (137, 180, 250),
+    "sel": (49, 50, 68),
+}
+STATES = {  # rank, icon, colour
+    "blocked": (0, "!", "peach"),
+    "error":   (1, "✗", "red"),
+    "done":    (2, "✓", "teal"),
+    "working": (3, "●", "blue"),
+    "idle":    (4, "○", "dim"),
+    None:      (5, "·", "dim"),
+}
+KINDS = {"permission": "approve", "question": "answer", "auth": "login"}  # what you need to do
+HELP ="click/enter message · g go to tab · ↑↓ jk move · r refresh · q quit"
+
+
+def fg(name):
+    r, g, b = C[name]
+    return f"\x1b[38;2;{r};{g};{b}m"
+
+
+def bg(name):
+    r, g, b = C[name]
+    return f"\x1b[48;2;{r};{g};{b}m"
+
+
+RESET, BOLD = "\x1b[0m", "\x1b[1m"
+
+
+# ── Data ───────────────────────────────────────────────────────────────────
+
+def claude_sessions():
+    out = {}
+    for f in CLAUDE_SESSIONS.glob("*.json"):
+        try:
+            d = json.loads(f.read_text())
+            out[d["pid"]] = d
+        except (OSError, ValueError, KeyError):
+            pass
+    return out
+
+
+def snapshot():
+    """Rows for every pane that is a Claude or reports a program status."""
+    res = subprocess.run([REX, "do", str(STATUS_LUA)], capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or "rex do failed")
+    panes = json.loads(res.stdout or "[]")
+    claudes = claude_sessions()
+    rows = []
+    for p in panes:
+        c = claudes.get(p.get("fg_pid"))
+        if c:
+            p["claude"] = c.get("name")
+            p["claude_status"] = c.get("status")
+            p["cwd"] = c.get("cwd") or p.get("cwd")
+        if c or p.get("state"):
+            rows.append(p)
+    rows.sort(key=lambda r: (STATES.get(r.get("state"), STATES[None])[0],
+                             r.get("session") or "", r.get("tab") or 0))
+    return rows
+
+
+def last_line(stderr, fallback):
+    lines = (stderr or "").strip().splitlines()
+    return lines[-1] if lines else fallback
+
+
+def send(row, text):
+    """Type `text` into the row's pane and submit it. Returns (note, is_error)."""
+    if not row.get("claude"):
+        return "Only Claude sessions can be messaged", True
+    if row.get("state") == "blocked":
+        return (f"{row['claude']} is waiting on a prompt; press g and answer it there", True)
+    args = json.dumps({"session_id": row["session_id"], "block_id": row["block_id"],
+                       "text": text})
+    res = subprocess.run([REX, "do", str(SEND_LUA), "--args", args],
+                         capture_output=True, text=True)
+    if res.returncode != 0:
+        return f"Send failed: {last_line(res.stderr, 'rex do failed')}", True
+    queued = " (queued; it's mid-task)" if row.get("state") == "working" else ""
+    return f"Sent to {row['claude']}{queued}", False
+
+
+def jump(row):
+    """Show the row's session and tab in the app, then focus its pane."""
+    res = subprocess.run(
+        [REX, "do", "session.select", f"session_id={row['session_id']}",
+         f"window_id={row['window_id']}"],
+        capture_output=True, text=True)
+    if res.returncode != 0:
+        if "Remote Control" in res.stderr:
+            return "Can't switch: turn on Remote Control in Rex Settings → Rex Server", True
+        return last_line(res.stderr, "jump failed"), True
+    subprocess.run([REX, "block", "focus", "-s", row["session_id"], "-b", row["block_id"]],
+                   capture_output=True)
+    return f"Jumped to {row.get('session')} › {row.get('tab')}", False
+
+
+# ── Drawing ────────────────────────────────────────────────────────────────
+
+def age(ts):
+    if not ts:
+        return ""
+    try:
+        secs = time.time() - datetime.fromisoformat(ts).timestamp()
+    except ValueError:
+        return ""
+    for unit, n in (("d", 86400), ("h", 3600), ("m", 60)):
+        if secs >= n:
+            return f"{int(secs // n)}{unit}"
+    return "now"
+
+
+def fit(s, w):
+    s = (s or "").replace("\n", " ")
+    return s if len(s) <= w else s[: max(w - 1, 0)] + "…"
+
+
+def visible_rows(rows, lines):
+    return rows[: max(lines - FIRST_ROW - 2, 1)]
+
+
+def render(st):
+    cols, lines = shutil.get_terminal_size()
+    rows = st["rows"]
+    out = ["\x1b[H\x1b[2J"]
+    counts = {}
+    for r in rows:
+        counts[r.get("state")] = counts.get(r.get("state"), 0) + 1
+    need = counts.get("blocked", 0) + counts.get("error", 0)
+    summary = (f"{fg('peach') if need else fg('dim')}{need} need you{RESET}"
+               f"{fg('dim')} · {RESET}{fg('teal')}{counts.get('done', 0)} done{RESET}"
+               f"{fg('dim')} · {RESET}{fg('blue')}{counts.get('working', 0)} working{RESET}")
+    out.append(f" {BOLD}{fg('mauve')}Rex HQ{RESET}   {summary}\r\n\r\n")
+
+    # state(10) where(18) name(22) msg(flex) age(5)
+    msg_w = cols - 2 - 10 - 18 - 22 - 6
+    if msg_w < 12:  # drop the message column on a skinny pane
+        msg_w = 0
+    for r in visible_rows(rows, lines):
+        state = r.get("state")
+        _, icon, colour = STATES.get(state, STATES[None])
+        label = state or "-"
+        if state == "blocked" and r.get("kind"):
+            label = KINDS.get(r["kind"], "blocked")
+        where = f"{r.get('session')} › {r.get('tab') or '?'}"
+        name = r.get("claude") or r.get("app") or r.get("fg_name") or ""
+        line = (f"{fg(colour)}{icon} {label:<8}{RESET}"
+                f"{fg('text')}{fit(where, 17):<18}{RESET}"
+                f"{fg('sub')}{fit(name, 21):<22}{RESET}")
+        if msg_w:
+            line += f"{fg('text')}{fit(r.get('msg'), msg_w - 1):<{msg_w}}{RESET}"
+        line += f"{fg('dim')}{age(r.get('updated_at')):>5}{RESET}"
+        if r["block_id"] == st["sel"]:
+            line = bg("sel") + line.replace(RESET, RESET + bg("sel")) + "\x1b[K" + RESET
+        out.append(" " + line + "\r\n")
+    if not rows:
+        out.append(f" {fg('dim')}No Claude sessions in Rex yet. ctrl+cmd+c starts one.{RESET}\r\n")
+
+    cursor = ""
+    if st["compose"] is not None:
+        target = selected(st) or {}
+        prompt = f"→ {target.get('claude', '?')}: "
+        room = max(cols - 2 - len(prompt), 1)
+        text = st["compose"][-room:]  # keep the end (where you're typing) visible
+        out.append(f"\x1b[{lines - 1};1H\x1b[K {fg('mauve')}{prompt}{RESET}{fg('text')}{text}{RESET}")
+        cursor = f"\x1b[{lines - 1};{2 + len(prompt) + len(text) + 1}H\x1b[?25h"
+        foot, colour = "enter send · esc cancel · ctrl-u clear", "dim"
+    else:
+        foot = st["note"] or HELP
+        colour = "red" if st["note_err"] else ("teal" if st["note"] else "dim")
+    out.append(f"\x1b[{lines};1H\x1b[K {fg(colour)}{fit(foot, cols - 2)}{RESET}")
+    out.append(cursor or "\x1b[?25l")
+    sys.stdout.write("".join(out))
+    sys.stdout.flush()
+
+
+# ── Input ──────────────────────────────────────────────────────────────────
+
+# Terminal input broken into events: bracketed paste, SGR mouse, arrows, keys.
+TOKEN = re.compile(
+    r"\x1b\[200~(?P<paste>.*?)\x1b\[201~"
+    r"|\x1b\[<(?P<mb>\d+);(?P<mx>\d+);(?P<my>\d+)(?P<mup>[Mm])"
+    r"|\x1b\[(?P<arrow>[ABCD])"
+    r"|(?P<esc>\x1b)"
+    r"|(?P<ch>.)", re.S)
+
+
+def events(data):
+    for m in TOKEN.finditer(data):
+        if m.group("paste") is not None:
+            yield ("paste", m.group("paste"))
+        elif m.group("mb") is not None:
+            if m.group("mup") == "M":  # press, not release
+                yield ("mouse", int(m.group("mb")), int(m.group("my")))
+        elif m.group("arrow"):
+            yield ("key", {"A": "up", "B": "down"}.get(m.group("arrow"), ""))
+        elif m.group("esc"):
+            yield ("key", "esc")
+        else:
+            yield ("key", m.group("ch"))
+
+
+def selected(st):
+    return next((r for r in st["rows"] if r["block_id"] == st["sel"]), None)
+
+
+def move(st, delta):
+    ids = [r["block_id"] for r in st["rows"]]
+    if not ids:
+        return
+    i = ids.index(st["sel"]) if st["sel"] in ids else 0
+    st["sel"] = ids[max(0, min(len(ids) - 1, i + delta))]
+
+
+def open_compose(st):
+    row = selected(st)
+    if not row:
+        return
+    if not row.get("claude"):
+        st["note"], st["note_err"] = "Only Claude sessions can be messaged", True
+    elif row.get("state") == "blocked":
+        st["note"], st["note_err"] = (
+            f"{row['claude']} is waiting on a prompt; press g and answer it there", True)
+    else:
+        st["compose"], st["note"] = "", ""
+
+
+def handle(st, ev):
+    """Apply one input event. Returns False to quit."""
+    kind = ev[0]
+    if kind == "mouse":
+        button, y = ev[1], ev[2]
+        if button == 64:
+            move(st, -1)
+        elif button == 65:
+            move(st, 1)
+        elif button == 0 and st["compose"] is None:
+            _, lines = shutil.get_terminal_size()
+            vis = visible_rows(st["rows"], lines)
+            i = y - FIRST_ROW
+            if 0 <= i < len(vis):
+                st["sel"] = vis[i]["block_id"]
+                open_compose(st)
+        return True
+
+    if st["compose"] is not None:
+        if kind == "paste":
+            st["compose"] += re.sub(r"[\r\n]+", " ", ev[1])
+            return True
+        key = ev[1]
+        if key == "esc":
+            st["compose"] = None
+        elif key in ("\r", "\n"):
+            text, st["compose"] = st["compose"].strip(), None
+            row = selected(st)
+            if text and row:
+                st["note"], st["note_err"] = send(row, text)
+                st["next_poll"] = time.monotonic() + 1.0
+        elif key in ("\x7f", "\x08"):
+            st["compose"] = st["compose"][:-1]
+        elif key == "\x15":  # ctrl-u
+            st["compose"] = ""
+        elif key == "\x17":  # ctrl-w
+            st["compose"] = re.sub(r"\S*\s*$", "", st["compose"])
+        elif key == "\x03":
+            st["compose"] = None
+        elif key.isprintable():
+            st["compose"] += key
+        return True
+
+    if kind != "key":
+        return True
+    key = ev[1]
+    if key in ("q", "esc", "\x03"):
+        return False
+    if key in ("j", "down"):
+        move(st, 1)
+    elif key in ("k", "up"):
+        move(st, -1)
+    elif key == "r":
+        st["next_poll"] = 0.0
+    elif key in ("\r", "\n"):
+        open_compose(st)
+    elif key == "g":
+        row = selected(st)
+        if row:
+            st["note"], st["note_err"] = jump(row)
+    return True
+
+
+def main():
+    if "--json" in sys.argv:
+        json.dump(snapshot(), sys.stdout, indent=1)
+        print()
+        return
+
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd)
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="ignore")
+    # alt screen, hide cursor, SGR mouse clicks + wheel, bracketed paste
+    sys.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b[?2004h")
+    st = {"rows": [], "sel": None, "note": "", "note_err": False,
+          "compose": None, "next_poll": 0.0}
+    try:
+        tty.setraw(fd)
+        while True:
+            if time.monotonic() >= st["next_poll"]:
+                try:
+                    st["rows"] = snapshot()
+                    if st["note_err"] and st["note"].startswith("rex:"):
+                        st["note"], st["note_err"] = "", False
+                except Exception as e:  # keep the board up if rex hiccups
+                    st["note"], st["note_err"] = f"rex: {e}", True
+                st["next_poll"] = time.monotonic() + REFRESH
+            ids = [r["block_id"] for r in st["rows"]]
+            if st["sel"] not in ids:
+                st["sel"] = ids[0] if ids else None
+                if st["compose"] is not None and st["sel"] is None:
+                    st["compose"] = None
+            render(st)
+
+            wait = max(st["next_poll"] - time.monotonic(), 0.05)
+            if not select.select([fd], [], [], wait)[0]:
+                continue
+            data = decoder.decode(os.read(fd, 4096))
+            # An ESC that starts a sequence may arrive split; give the rest a moment.
+            if data.endswith("\x1b") or re.search(r"\x1b\[[<\d;]*$|\x1b\[200~(?!.*\x1b\[201~)", data, re.S):
+                while select.select([fd], [], [], 0.03)[0]:
+                    data += decoder.decode(os.read(fd, 4096))
+            if not all(handle(st, ev) for ev in events(data)):
+                break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sys.stdout.write("\x1b[?2004l\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l")
+        sys.stdout.flush()
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+
+
+if __name__ == "__main__":
+    main()
