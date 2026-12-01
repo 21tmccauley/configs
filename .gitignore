@@ -1,2 +1,10 @@
 __pycache__/
 .DS_Store
+*.bak
+
+# Claude skills that are machine-managed, not authored here
+claude/skills/synced/
+claude/skills/.trash/
+claude/skills/*-workspace/
+# Symlink into a versioned Caskroom path; the cask provides it
+claude/skills/terminal-browser

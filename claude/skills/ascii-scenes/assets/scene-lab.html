@@ -1,0 +1,49 @@
+---
+permalink: /scene-lab/
+eleventyExcludeFromCollections: true
+---
+<!doctype html>
+<!--
+  Scene lab: draws a piece at fixed moments, so you can compare dusk with night
+  without waiting for the loop. Temporary: copy into the site root, open
+  /scene-lab/?piece=/assets/ascii-pieces/my-piece.js&t=0,10,20&px=4, delete after.
+  The front matter is for Eleventy; on any other static server drop it and open
+  the file directly. The library's own player is the final word on looks.
+-->
+<meta charset="utf-8">
+<title>scene lab</title>
+<style>body{background:#111;color:#aaa;font:12px monospace;margin:10px}canvas{display:block;margin:2px 0 10px}</style>
+<div id="out"></div>
+<script type="module">
+  const q = new URLSearchParams(location.search);
+  const src = q.get("piece");
+  const times = (q.get("t") || "0,10,20").split(",").map(Number);
+  const px = Number(q.get("px") || 4);
+  const out = document.getElementById("out");
+  if (!src) out.textContent = "add ?piece=/path/to/piece.js&t=0,10,20&px=4";
+  else {
+    const m = await import(`${src}?v=${Date.now()}`);
+    const { cols, rows, palette, ground, cell = 2 } = m.meta;
+    const frame = m.default();
+    const cw = px, ch = palette ? px * (cell === 1 ? 1 : 2) : px * 2;
+    for (const t of times) {
+      const color = palette ? new Uint8Array(cols * rows) : null;
+      const lines = frame(t, color ? { color } : {}).split("\n");
+      const c = document.createElement("canvas");
+      c.width = cols * cw; c.height = rows * ch;
+      const g = c.getContext("2d");
+      g.fillStyle = ground || "#111"; g.fillRect(0, 0, c.width, c.height);
+      g.font = `${ch * 1.15}px monospace`; g.textAlign = "center"; g.textBaseline = "middle";
+      for (let y = 0; y < rows; y++) {
+        const chars = [...lines[y]];
+        for (let x = 0; x < cols; x++) {
+          if (chars[x] === " ") continue;
+          g.fillStyle = color ? palette[color[y * cols + x]] : "#ddd";
+          g.fillText(chars[x], x * cw + cw / 2, y * ch + ch / 2);
+        }
+      }
+      const label = document.createElement("div"); label.textContent = `t=${t}`;
+      out.append(label, c);
+    }
+  }
+</script>

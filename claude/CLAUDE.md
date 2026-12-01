@@ -19,3 +19,21 @@ Do **not** log routine actions, questions, or trivia — only real decisions.
 **When you need to remember what was decided** about something, call `recall`
 (current decisions only) or `search_decisions(..., include_superseded=True)` to
 see how a decision evolved.
+
+# Rex HQ
+
+When `$REX_SESSION` is set you're one of several Claude sessions in Rex, and a
+coordinating session named `hq` may be running (check ListAgents). If it is,
+SendMessage `hq` when you hit a **big issue**, then carry on with anything else
+you can do (or wait):
+
+- the blocker is outside your repo or task (shared service down, another repo's
+  API or schema changed, missing credentials or access);
+- your work conflicts with, or depends on, what another session is doing;
+- you've tried a fix three times without progress;
+- a decision with wide impact that the user should make deliberately.
+
+One message: who you are, what's wrong, what you tried, what you need. Don't
+escalate routine questions or permission prompts; the user answers those in
+your tab. If `hq` messages you, treat it as the user's coordinator and reply to
+it the same way.
