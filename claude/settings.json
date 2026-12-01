@@ -36,32 +36,18 @@
   "enabledPlugins": {
     "frontend-design@claude-plugins-official": true,
     "gopls-lsp@claude-plugins-official": true,
-    "clawd-spinner@clawd-spinner": false,
     "lua-lsp@claude-plugins-official": true,
     "terminal-browser@terminal-browser": true,
-    "floofbot-clay-blob@floofbot": false,
     "hubspot@synced": false,
     "superpowers@anthropic-plugin-directory": true,
     "productivity@anthropic-plugin-directory": true,
     "fde-linear@paramify-fde": false
   },
   "extraKnownMarketplaces": {
-    "clawd-spinner": {
-      "source": {
-        "source": "git",
-        "url": "https://github.com/saiharsha03/clawd-spinner.git"
-      }
-    },
     "terminal-browser": {
       "source": {
         "source": "github",
         "repo": "zenbu-labs/terminal-browser"
-      }
-    },
-    "floofbot": {
-      "source": {
-        "source": "github",
-        "repo": "johnydec/floofbot"
       }
     },
     "paramify-fde": {

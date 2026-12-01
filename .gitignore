@@ -8,3 +8,6 @@ claude/skills/.trash/
 claude/skills/*-workspace/
 # Symlink into a versioned Caskroom path; the cask provides it
 claude/skills/terminal-browser
+# Kept locally, not part of the shared config
+claude/skills/ascii-diorama/
+claude/skills/ascii-scenes/

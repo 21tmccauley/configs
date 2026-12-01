@@ -99,8 +99,6 @@ mkdir -p "$HOME/.claude"
 for f in settings.json settings.local.json CLAUDE.md; do
   [ -f "$CONFIGS_DIR/claude/$f" ] && link_or_back_up "$HOME/.claude/$f" "$CONFIGS_DIR/claude/$f"
 done
-# Skills cloned from other people's repos are submodules (see .gitmodules).
-git -C "$CONFIGS_DIR" submodule update --init --quiet
 link_or_back_up "$HOME/.claude/skills" "$CONFIGS_DIR/claude/skills"
 link_or_back_up "$HOME/.config/ccstatusline" "$CONFIGS_DIR/ccstatusline"
 
