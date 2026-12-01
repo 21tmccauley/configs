@@ -8,7 +8,9 @@ export ZSH="$HOME/.oh-my-zsh"
 # load a random theme each time Oh My Zsh is loaded, in which case,
 # to know which specific one was loaded, run: echo $RANDOM_THEME
 # See https://github.com/ohmyzsh/ohmyzsh/wiki/Themes
-ZSH_THEME="robbyrussell"
+# Empty on purpose: Starship draws the prompt (see "Init Starship" below), so
+# loading an Oh My Zsh theme first is wasted work.
+ZSH_THEME=""
 
 # Set list of themes to pick from when loading at random
 # Setting this variable when ZSH_THEME=random will cause zsh to load
@@ -72,6 +74,23 @@ ZSH_THEME="robbyrussell"
 # Add wisely, as too many plugins slow down shell startup.
 plugins=(git zsh-autosuggestions zsh-syntax-highlighting)
 
+# Homebrew. Login shells already get this from ~/.zprofile, so only pay for the
+# `brew shellenv` process when the environment did not come through (a non-login
+# shell started from something that never ran .zprofile).
+if [[ -z $HOMEBREW_PREFIX ]]; then
+    if [ -x "/opt/homebrew/bin/brew" ]; then
+        eval "$(/opt/homebrew/bin/brew shellenv zsh)"
+    elif [ -x "/usr/local/bin/brew" ]; then
+        eval "$(/usr/local/bin/brew shellenv zsh)"
+    fi
+fi
+
+# Completion directories have to be on fpath BEFORE Oh My Zsh loads, because it
+# runs compinit exactly once. Adding them afterwards would need a second compinit
+# (~18ms per shell). fpath is not inherited by nested shells, so set it every time.
+typeset -U fpath
+fpath=(~/.zfunc ${HOMEBREW_PREFIX:+$HOMEBREW_PREFIX/share/zsh/site-functions} $fpath)
+
 source $ZSH/oh-my-zsh.sh
 
 # User configuration
@@ -132,12 +151,10 @@ setopt HIST_IGNORE_ALL_DUPS
 setopt HIST_FIND_NO_DUPS
 setopt SHARE_HISTORY
 
-# Set up Homebrew (path depends on Mac architecture)
-if [ -x "/opt/homebrew/bin/brew" ]; then
-    eval "$(/opt/homebrew/bin/brew shellenv)"
-elif [ -x "/usr/local/bin/brew" ]; then
-    eval "$(/usr/local/bin/brew shellenv)"
-fi
+# Homebrew is set up near the top of this file, before Oh My Zsh. Its bin dirs are
+# put back in front here so they stay ahead of the nvm node added above: `node`
+# resolves to Homebrew's, as it did when `brew shellenv` ran at this point.
+[[ -n $HOMEBREW_PREFIX ]] && path=($HOMEBREW_PREFIX/bin $HOMEBREW_PREFIX/sbin $path)
 
 # Aliases for modern tools (interactive-only: eza/bat probe terminal and hang in non-TTY)
 if [[ -o interactive ]]; then
@@ -169,11 +186,27 @@ dev() {
 export EDITOR="hx"
 export VISUAL="hx"
 
+# Source a tool's shell-init script from a cache file instead of running the tool
+# on every shell start. The cache is rebuilt when the tool's real path changes
+# (a Homebrew upgrade moves it to a new Cellar directory) or its binary is newer.
+# To force a rebuild: rm ~/.cache/zsh/*-init.zsh
+#   usage: _cached_init <tool> <args that print the init script>
+_cached_init() {
+    local bin=${commands[$1]:A} cache=${XDG_CACHE_HOME:-$HOME/.cache}/zsh/$1-init.zsh stamp=
+    [[ -n $bin ]] || return 0
+    [[ -r $cache ]] && IFS= read -r stamp < $cache
+    if [[ $stamp != "# $bin" || $bin -nt $cache ]]; then
+        mkdir -p ${cache:h}
+        { print -r -- "# $bin"; "$@" } >| $cache.$$ && mv -f $cache.$$ $cache || { rm -f $cache.$$; eval "$("$@")"; return }
+    fi
+    source $cache
+}
+
 # Init Starship
-eval "$(starship init zsh)"
+_cached_init starship init zsh
 
 # Init Zoxide
-eval "$(zoxide init zsh)"
+_cached_init zoxide init zsh
 
 # fzf — Catppuccin Mocha colors
 export FZF_DEFAULT_OPTS="
@@ -194,7 +227,8 @@ export FZF_ALT_C_OPTS="--preview 'eza --tree --color=always {} | head -100'"
 
 export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
 
-[ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+# fzf key bindings and completion (what ~/.fzf.zsh does, minus the process launch)
+_cached_init fzf --zsh
 
 # --- GitHub account routing by directory -------------------------------------
 # git identity and push auth are handled by ~/.gitconfig includeIf rules and the
@@ -216,3 +250,6 @@ gh() {
   fi
   command gh "$@"
 }
+
+# No compinit here: ~/.zfunc is added to fpath before Oh My Zsh loads (see top),
+# and Oh My Zsh runs compinit itself.
