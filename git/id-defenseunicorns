@@ -1,0 +1,18 @@
+# Defense Unicorns FDE engagement. Pushed from the tatemccauley-paramify account,
+# which is what tate.mccauley@paramify.com is registered to. Decided 2026-11-11:
+# DU work carries the Paramify identity, not the personal one.
+[user]
+	name = Tate McCauley
+	email = tate.mccauley@paramify.com
+	signingkey = /Users/tatemccauley/.ssh/id_paramify.pub
+
+# Scoped to the client's GitHub owner, NOT a bare https://github.com/, so it
+# beats the catch-all in id-personal (git picks the LONGEST matching insteadOf).
+# Add the owner here if the engagement gains a second GitHub org.
+[url "git@github-paramify:defenseunicorns/"]
+	insteadOf = https://github.com/defenseunicorns/
+	insteadOf = git@github.com:defenseunicorns/
+[gpg]
+	format = ssh
+[commit]
+	gpgsign = true

@@ -18,10 +18,22 @@
 # guessing. Same for any other personal repo kept at the top level of $HOME.
 [includeIf "gitdir/i:~/configs/"]
 	path = ~/.config/git/id-personal
+[includeIf "gitdir/i:~/paramify-cli/"]
+	path = ~/.config/git/id-personal
+[includeIf "gitdir/i:~/paramify-fetchers/"]
+	path = ~/.config/git/id-personal
+[includeIf "gitdir/i:~/terraform-provider-paramify/"]
+	path = ~/.config/git/id-personal
 
 # --- Client engagements. One block per engagement; add as they start. ---
 [includeIf "gitdir/i:~/Documents/Epicor/"]
 	path = ~/.config/git/id-epicor
+[includeIf "gitdir/i:~/Documents/DefenseUnicorns/"]
+	path = ~/.config/git/id-defenseunicorns
+# Paramify FDE engagement code pushed to paramify/* repos (as 21tmccauley,
+# same as the other paramify repos), e.g. paramify/akamai-vulnsight-feed.
+[includeIf "gitdir/i:~/FDE/Akamai/"]
+	path = ~/.config/git/id-personal
 
 # Kept for any https remote not covered by the SSH aliases above.
 [credential "https://github.com"]

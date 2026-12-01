@@ -2,3 +2,4 @@
 # Read by the pre-push hook. One line per account; add a line per engagement.
 github-personal tatemccauley@gmail.com
 github-epicor tate.mccauley-ext+epicor@epicor.com
+github-paramify tate.mccauley@paramify.com

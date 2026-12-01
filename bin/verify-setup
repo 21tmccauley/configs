@@ -65,12 +65,12 @@ for k in id_21tmccauley id_epicor; do
 done
 if [ -f "$HOME/.ssh/config" ]; then ok "~/.ssh/config present"
 else no "~/.ssh/config missing" "without the github-personal alias every push fails"; fi
-for alias_ in github-personal github-epicor; do
+for alias_ in github-personal github-epicor github-paramify; do
   if grep -q "^Host $alias_\$" "$HOME/.ssh/config" 2>/dev/null; then
     out=$(ssh -o BatchMode=yes -o ConnectTimeout=8 -T "git@$alias_" 2>&1)
     if echo "$out" | grep -q "successfully authenticated"; then
       ok "$alias_ authenticates as $(echo "$out" | sed -n 's/^Hi \([^!]*\)!.*/\1/p')"
-    else no "$alias_ cannot authenticate" "add ~/.ssh/$([ "$alias_" = github-personal ] && echo id_21tmccauley || echo id_epicor).pub to that GitHub account"; fi
+    else no "$alias_ cannot authenticate" "add $(ssh -G "$alias_" | awk '/^identityfile/{print $2; exit}').pub to that GitHub account"; fi
   fi
 done
 gh auth status >/dev/null 2>&1 && ok "gh is authenticated" || no "gh not authenticated" "run: gh auth login"
