@@ -21,6 +21,14 @@
         "id": "7",
         "type": "session-cost",
         "color": "yellow"
+      },
+      {
+        "id": "9",
+        "type": "cache-hit-rate",
+        "color": "green",
+        "metadata": {
+          "cacheScopeSession": "true"
+        }
       }
     ],
     [],

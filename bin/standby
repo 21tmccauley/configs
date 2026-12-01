@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""standby — Truchet and noise patterns rendered in the terminal.
+
+Three channels off one engine: a 3D Perlin field, quantised into flat
+plateaus, read through a Catppuccin Mocha ramp.
+
+  ident    the arc maze gathers a word, holds it, then lets it go
+  lattice  Truchet's diagonal tile, two shades per cell on the diagonal
+  dither   the same field forced through an ordered Bayer matrix
+
+  ←/→ channel   space pause   r reseed   q quit
+
+Needs numpy.
+"""
+
+import argparse, os, random, select, signal, sys, termios, time, tty
+
+try:
+    import numpy as np
+except ImportError:
+    sys.exit("standby needs numpy:  python3 -m pip install --user numpy")
+
+# ── palette ──────────────────────────────────────────────────────────
+# Catppuccin Mocha's own surface ramp, so it sits inside the theme
+# the pattern is the whole picture here, so the ramp runs the full length of
+# Mocha's greys rather than stopping at the chrome tones the shaders use
+STOPS = ["#11111b", "#181825", "#1e1e2e", "#313244", "#45475a",
+         "#585b70", "#6c7086", "#7f849c", "#9399b2"]
+LUT_N = 96
+
+
+def build_lut(stops):
+    """Interpolate the ramp in linear light so the steps read evenly."""
+    lin = np.array([[(int(h[i:i + 2], 16) / 255.0) ** 2.2 for i in (1, 3, 5)]
+                    for h in stops])
+    t = np.linspace(0, len(stops) - 1, LUT_N)
+    k = np.clip(t.astype(int), 0, len(stops) - 2)
+    f = (t - k)[:, None]
+    mix = lin[k] * (1 - f) + lin[k + 1] * f
+    return np.clip(mix ** (1 / 2.2) * 255, 0, 255).astype(np.uint8)
+
+
+LUT = build_lut(STOPS)
+FG = tuple("\x1b[38;2;%d;%d;%dm" % tuple(c) for c in LUT)
+BG = tuple("\x1b[48;2;%d;%d;%dm" % tuple(c) for c in LUT)
+
+
+def shade_index(s):
+    return np.clip((s * (LUT_N - 1) + 0.5).astype(np.int32), 0, LUT_N - 1)
+
+
+# ── noise ────────────────────────────────────────────────────────────
+GRAD3 = np.array([
+    [1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0],
+    [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1],
+    [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1],
+    [1, 1, 0], [-1, 1, 0], [0, -1, 1], [0, -1, -1],
+], dtype=np.float32)
+
+
+class Field:
+    """Two-octave Perlin, clamped into 0..1 — the same shape as the browser
+    version's field(): 0.5 + fbm * 0.85."""
+
+    def __init__(self, seed):
+        self.reseed(seed)
+
+    def reseed(self, seed):
+        rng = random.Random(seed)
+        p = list(range(256))
+        rng.shuffle(p)
+        self.perm = np.array(p + p, dtype=np.int32)
+        self.off = (rng.random() * 512, rng.random() * 512)
+
+    def _noise(self, x, y, z):
+        perm = self.perm
+        xi, yi, zi = np.floor(x), np.floor(y), np.floor(z)
+        xf, yf, zf = x - xi, y - yi, z - zi
+        u = xf * xf * xf * (xf * (xf * 6 - 15) + 10)
+        v = yf * yf * yf * (yf * (yf * 6 - 15) + 10)
+        w = zf * zf * zf * (zf * (zf * 6 - 15) + 10)
+        X = xi.astype(np.int32) & 255
+        Y = yi.astype(np.int32) & 255
+        Z = zi.astype(np.int32) & 255
+
+        A, B = perm[X] + Y, perm[X + 1] + Y
+        AA, AB = perm[A] + Z, perm[A + 1] + Z
+        BA, BB = perm[B] + Z, perm[B + 1] + Z
+
+        def g(h, dx, dy, dz):
+            gv = GRAD3[perm[h] & 15]
+            return gv[..., 0] * dx + gv[..., 1] * dy + gv[..., 2] * dz
+
+        def lerp(a, b, t):
+            return a + t * (b - a)
+
+        y1 = lerp(lerp(g(AA, xf, yf, zf), g(BA, xf - 1, yf, zf), u),
+                  lerp(g(AB, xf, yf - 1, zf), g(BB, xf - 1, yf - 1, zf), u), v)
+        y2 = lerp(lerp(g(AA + 1, xf, yf, zf - 1), g(BA + 1, xf - 1, yf, zf - 1), u),
+                  lerp(g(AB + 1, xf, yf - 1, zf - 1), g(BB + 1, xf - 1, yf - 1, zf - 1), u), v)
+        return lerp(y1, y2, w)
+
+    def fbm(self, x, y, z):
+        return (self._noise(x, y, z) +
+                0.5 * self._noise(x * 2.03 + 11.3, y * 2.03 - 7.1, z * 1.61 + 3.3)) / 1.5
+
+    def __call__(self, x, y, z):
+        ox, oy = self.off
+        return np.clip(0.5 + self.fbm(x + ox, y + oy, z) * 0.85, 0.0, 1.0)
+
+
+def plateau(v, levels, soft):
+    """Flat plateaus with a short crossfade — what lets neighbouring cells
+    land on an identical shade and fuse into one larger shape."""
+    u = v * levels
+    i = np.floor(u)
+    f = u - i
+    e = min(0.499, soft * 0.5)
+    s = np.clip((f - (0.5 - e)) / (2 * e), 0.0, 1.0)
+    return (i + s * s * (3 - 2 * s)) / levels
+
+
+# ── 5x7 font, for the word the maze assembles ────────────────────────
+FONT = {
+    "A": "01110 10001 10001 11111 10001 10001 10001",
+    "B": "11110 10001 10001 11110 10001 10001 11110",
+    "C": "01110 10001 10000 10000 10000 10001 01110",
+    "D": "11110 10001 10001 10001 10001 10001 11110",
+    "E": "11111 10000 10000 11110 10000 10000 11111",
+    "F": "11111 10000 10000 11110 10000 10000 10000",
+    "G": "01110 10001 10000 10111 10001 10001 01110",
+    "H": "10001 10001 10001 11111 10001 10001 10001",
+    "I": "11111 00100 00100 00100 00100 00100 11111",
+    "J": "00001 00001 00001 00001 10001 10001 01110",
+    "K": "10001 10010 10100 11000 10100 10010 10001",
+    "L": "10000 10000 10000 10000 10000 10000 11111",
+    "M": "10001 11011 10101 10101 10001 10001 10001",
+    "N": "10001 11001 10101 10011 10001 10001 10001",
+    "O": "01110 10001 10001 10001 10001 10001 01110",
+    "P": "11110 10001 10001 11110 10000 10000 10000",
+    "Q": "01110 10001 10001 10001 10101 10010 01101",
+    "R": "11110 10001 10001 11110 10100 10010 10001",
+    "S": "01111 10000 10000 01110 00001 00001 11110",
+    "T": "11111 00100 00100 00100 00100 00100 00100",
+    "U": "10001 10001 10001 10001 10001 10001 01110",
+    "V": "10001 10001 10001 10001 10001 01010 00100",
+    "W": "10001 10001 10001 10101 10101 11011 10001",
+    "X": "10001 10001 01010 00100 01010 10001 10001",
+    "Y": "10001 10001 01010 00100 00100 00100 00100",
+    "Z": "11111 00001 00010 00100 01000 10000 11111",
+    "0": "01110 10001 10011 10101 11001 10001 01110",
+    "1": "00100 01100 00100 00100 00100 00100 01110",
+    "2": "01110 10001 00001 00010 00100 01000 11111",
+    "3": "11111 00010 00100 00010 00001 10001 01110",
+    "4": "00010 00110 01010 10010 11111 00010 00010",
+    "5": "11111 10000 11110 00001 00001 10001 01110",
+    "6": "00110 01000 10000 11110 10001 10001 01110",
+    "7": "11111 00001 00010 00100 01000 01000 01000",
+    "8": "01110 10001 10001 01110 10001 10001 01110",
+    "9": "01110 10001 10001 01111 00001 00010 01100",
+    " ": "00000 00000 00000 00000 00000 00000 00000",
+    ".": "00000 00000 00000 00000 00000 01100 01100",
+    "-": "00000 00000 00000 11111 00000 00000 00000",
+    "!": "00100 00100 00100 00100 00100 00000 00100",
+    "'": "00100 00100 00000 00000 00000 00000 00000",
+    ":": "00000 01100 01100 00000 01100 01100 00000",
+    "/": "00001 00010 00010 00100 01000 01000 10000",
+}
+FH, FW = 7, 5
+
+
+def word_bitmap(word):
+    """Lay the glyphs out side by side with a one-pixel gap between them."""
+    cells = [FONT.get(ch, FONT[" "]) for ch in word.upper()]
+    rows = []
+    for r in range(FH):
+        out = []
+        for n, c in enumerate(cells):
+            if n:
+                out.append(0)
+            out.extend(1 if b == "1" else 0 for b in c.split()[r])
+        rows.append(out)
+    return np.array(rows, dtype=np.float32)
+
+
+def glyph_mask(word, cols, rows, fill=0.86, cap=0.42, K=3):
+    """Rasterise the word onto the cell grid, returning per-cell coverage.
+    One font pixel maps to twice as many columns as rows, because a terminal
+    cell is about half as wide as it is tall."""
+    bm = word_bitmap(word)
+    fh, fw = bm.shape
+    sx = min(cols * fill / fw, (rows * cap / fh) * 2.0)
+    sy = max(sx / 2.0, 1e-6)
+    x0 = (cols - fw * sx) / 2.0
+    y0 = (rows - fh * sy) / 2.0
+
+    xs = (np.arange(cols * K) + 0.5) / K
+    ys = (np.arange(rows * K) + 0.5) / K
+    fx = np.floor((xs - x0) / sx).astype(np.int32)
+    fy = np.floor((ys - y0) / sy).astype(np.int32)
+    okx = (fx >= 0) & (fx < fw)
+    oky = (fy >= 0) & (fy < fh)
+    sub = bm[np.ix_(np.clip(fy, 0, fh - 1), np.clip(fx, 0, fw - 1))]
+    sub = sub * oky[:, None] * okx[None, :]
+    return sub.reshape(rows, K, cols, K).mean(axis=(1, 3))
+
+
+# ── channels ─────────────────────────────────────────────────────────
+# index into CHARSET; a cell is one tile
+CHARSET = (" ", "◣", "◢", "╯", "╭", "╰", "╮")
+#           0    ◣ lower-left  ◢ lower-right  ╯    ╭    ╰    ╮
+BASE_SHADE = shade_index(np.array(2.0 / (len(STOPS) - 1))).item()   # Mocha base #1e1e2e
+
+BAYER8 = np.array([
+    [0, 32, 8, 40, 2, 34, 10, 42], [48, 16, 56, 24, 50, 18, 58, 26],
+    [12, 44, 4, 36, 14, 46, 6, 38], [60, 28, 52, 20, 62, 30, 54, 22],
+    [3, 35, 11, 43, 1, 33, 9, 41], [51, 19, 59, 27, 49, 17, 57, 25],
+    [15, 47, 7, 39, 13, 45, 5, 37], [63, 31, 55, 23, 61, 29, 53, 21],
+], dtype=np.float32) / 64.0
+
+
+class Lattice:
+    """Truchet's 1704 tile: a square halved on its diagonal. One cell holds
+    one tile, the two triangles drawn as foreground and background of a
+    quadrant glyph, so each cell can carry two shades."""
+    name = "lattice"
+    blurb = "Truchet 1704 · neighbours on one shade fuse"
+    levels, scale, speed, soft, drift = 6.0, 0.30, 0.10, 0.22, 1.2
+
+    def resize(self, app):
+        pass
+
+    def render(self, app, dt):
+        i, j, t = app.i, app.j, app.t
+        dx = np.sin(t * 0.061) * self.drift
+        dy = np.cos(t * 0.043) * self.drift
+        z = t * self.speed
+
+        def samp(ox, oy):
+            # a row counts double: a cell is about half as wide as it is tall
+            return app.field((i + ox) * self.scale + dx,
+                             (j + oy) * 2.0 * self.scale + dy, z)
+
+        d = (i + j) % 2                       # which diagonal halves the square
+        fgx = np.where(d == 0, 1.0 / 3.0, 2.0 / 3.0)   # triangle centroids
+        bgx = np.where(d == 0, 2.0 / 3.0, 1.0 / 3.0)
+        fg = shade_index(plateau(samp(fgx, 2.0 / 3.0), self.levels, self.soft))
+        bg = shade_index(plateau(samp(bgx, 1.0 / 3.0), self.levels, self.soft))
+        return np.where(d == 0, 1, 2), fg, bg
+
+
+class Dither:
+    """A smooth field forced through an ordered Bayer matrix. Too few shades
+    to render it honestly, so the error becomes the texture."""
+    name = "dither"
+    blurb = "ordered Bayer 8×8 · the error is the texture"
+    levels, scale, speed, drift = 4.0, 0.09, 0.08, 1.2
+
+    def resize(self, app):
+        pass
+
+    def render(self, app, dt):
+        i, j, t = app.i, app.j, app.t
+        dx = np.sin(t * 0.047) * self.drift * 3.0
+        dy = np.cos(t * 0.031) * self.drift * 3.0
+        v = app.field(i * self.scale + dx, j * 2.0 * self.scale + dy, t * self.speed)
+
+        L = self.levels - 1.0
+        thr = BAYER8[j.astype(np.int32) % 8, i.astype(np.int32) % 8] - 0.5
+        q = np.clip(np.floor(v * L + thr + 0.5), 0.0, L)
+        bg = shade_index(q / L)
+        return np.zeros_like(bg), np.zeros_like(bg), bg
+
+
+class Ident:
+    """The bumper a station drops between programmes. The maze gathers a word
+    tile by tile, holds it, then lets it fall back apart.
+
+    A quarter-arc Truchet tile carries two arcs, and a character cell can hold
+    only one — so neighbouring cells alternate which arc of the pair they show.
+    Across any 2x2 block both arcs are present and the curves read as connected.
+    """
+    name = "ident"
+    blurb = "the maze gathers a word, holds it, lets it go"
+    levels, scale, speed, soft = 7.0, 0.30, 0.10, 0.25
+    cycle, hold, reveal, stagger = 22.0, 6.0, 2.6, 0.55
+    ink, flip = 0.93, 1.1
+
+    def __init__(self, words):
+        self.words = [w.strip() for w in words.split(",") if w.strip()] or ["STANDBY"]
+        self.clock = 0.0
+
+    def resize(self, app):
+        rng = np.random.default_rng(app.seed ^ 0x5BF03635)
+        self.phase = rng.integers(0, 2, (app.rows, app.cols)).astype(np.float32)
+        span = max(1, app.cols - 1)
+        self.ord = (0.55 * rng.random((app.rows, app.cols))
+                    + 0.45 * (app.i / span)).astype(np.float32)   # scattered, sweeping right
+        self.masks = [glyph_mask(w, app.cols, app.rows) for w in self.words]
+
+    def render(self, app, dt):
+        i, j, t = app.i, app.j, app.t
+        self.clock += dt
+
+        # assemble -> hold -> dissolve -> idle
+        cyc = max(self.cycle, 2 * self.reveal + self.hold + 1)
+        tt = self.clock % cyc
+        mask = self.masks[int(self.clock // cyc) % len(self.masks)]
+        if tt < self.reveal:
+            e = tt / self.reveal
+        elif tt < self.reveal + self.hold:
+            e = 1.0
+        elif tt < 2 * self.reveal + self.hold:
+            e = 1.0 - (tt - self.reveal - self.hold) / self.reveal
+        else:
+            e = 0.0
+
+        if e > 0.0:
+            m = np.clip((e - self.ord * self.stagger) / (1.0 - self.stagger), 0.0, 1.0)
+            mm = mask * (m * m * (3.0 - 2.0 * m))
+        else:
+            mm = np.zeros_like(self.ord)
+
+        # inside the glyph every tile squares up to one orientation, so the
+        # arcs there run in clean rows against the maze around them
+        noisy = app.field(i * self.scale * 0.8, j * 2.0 * self.scale * 0.8,
+                          t * self.speed * 0.55) > 0.5
+        target = np.where(mm > 0.5, 0.0, noisy.astype(np.float32))
+        step = self.flip * dt
+        self.phase += np.clip(target - self.phase, -step, step)
+
+        v = app.field(i * self.scale + 40, j * 2.0 * self.scale - 40, t * self.speed)
+        s = plateau(v, self.levels, self.soft)
+        s = s + (self.ink - s) * mm                  # converge on one shade
+        fg = shade_index(s)
+
+        even = (i + j) % 2 == 0
+        ch = np.where(self.phase < 0.5,
+                      np.where(even, 3, 4),
+                      np.where(even, 5, 6))
+        return ch, fg, np.full_like(fg, BASE_SHADE)
+
+
+# ── driver ───────────────────────────────────────────────────────────
+ENTER = "\x1b[?1049h\x1b[?25l"
+LEAVE = "\x1b[?25h\x1b[?1049l\x1b[0m"
+DIM, BRIGHT, ACCENT = "\x1b[38;2;108;112;134m", "\x1b[38;2;205;214;244m", "\x1b[38;2;203;166;247m"
+
+
+class App:
+    def __init__(self, args):
+        self.seed = args.seed
+        self.field = Field(args.seed)
+        self.channels = [Ident(args.words), Lattice(), Dither()]
+        names = [c.name for c in self.channels]
+        self.idx = names.index(args.channel) if args.channel in names else 0
+        self.t = 0.0
+        self.paused = False
+        self.cols = self.rows = -1
+        self.dirty = True
+
+    @property
+    def channel(self):
+        return self.channels[self.idx]
+
+    def resize(self, size=None):
+        if size is None:
+            try:
+                size = os.get_terminal_size()
+            except OSError:
+                size = os.terminal_size((100, 30))
+        cols, rows = max(8, size.columns), max(4, size.lines - 1)
+        if (cols, rows) == (self.cols, self.rows) and not self.dirty:
+            return
+        self.cols, self.rows = cols, rows
+        self.i = np.arange(cols, dtype=np.float32)[None, :]
+        self.j = np.arange(rows, dtype=np.float32)[:, None]
+        for c in self.channels:
+            c.resize(self)
+        self.dirty = False
+
+    def reseed(self):
+        self.seed = random.randrange(1 << 30)
+        self.field.reseed(self.seed)
+        self.dirty = True
+        self.resize()
+
+    def cycle(self, d):
+        self.idx = (self.idx + d) % len(self.channels)
+
+    def frame(self, dt):
+        ch, fg, bg = self.channel.render(self, dt)
+        out = ["\x1b[H"]
+        lf = lb = -1
+        chs, fgs, bgs = ch.tolist(), fg.tolist(), bg.tolist()
+        for r in range(self.rows):
+            out.append("\x1b[%d;1H" % (r + 1))
+            cr, fr, br = chs[r], fgs[r], bgs[r]
+            for c in range(self.cols):
+                f = fr[c]
+                if f != lf:
+                    out.append(FG[f]); lf = f
+                b = br[c]
+                if b != lb:
+                    out.append(BG[b]); lb = b
+                out.append(CHARSET[cr[c]])
+        out.append(self.status())
+        return "".join(out)
+
+    def status(self):
+        ch = self.channel
+        left = "%s%s  %s%s" % (ACCENT, ch.name, DIM, ch.blurb)
+        right = "%s%d×%d  %s←→ chan  space %s  r reseed  q quit" % (
+            DIM, self.cols, self.rows, DIM, "play" if self.paused else "pause")
+        plain_l = len(ch.name) + 2 + len(ch.blurb)
+        plain_r = len("%d×%d  ←→ chan  space %s  r reseed  q quit" % (
+            self.cols, self.rows, "play" if self.paused else "pause"))
+        gap = max(1, self.cols - 1 - plain_l - plain_r)
+        line = left + " " * gap + right
+        if plain_l + plain_r + gap > self.cols - 1:          # too narrow: drop the blurb
+            line = ACCENT + ("%s  q quit" % ch.name)[:max(0, self.cols - 1)]
+        return "\x1b[%d;1H\x1b[49m\x1b[K%s\x1b[0m" % (self.rows + 1, line)
+
+    def keys(self, data):
+        if data in (b"\x1b", b"q", b"Q", b"\x03"):
+            return False
+        if b"\x1b[C" in data or b"\x1b[B" in data:
+            self.cycle(+1)
+        if b"\x1b[D" in data or b"\x1b[A" in data:
+            self.cycle(-1)
+        for byte in data:
+            c = chr(byte)
+            if c in "qQ\x03":
+                return False
+            if c == " ":
+                self.paused = not self.paused
+            elif c in "rR":
+                self.reseed()
+            elif c.isdigit() and 1 <= int(c) <= len(self.channels):
+                self.idx = int(c) - 1
+        return True
+
+
+def run(app, fps):
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd)
+    winch = [True]
+    signal.signal(signal.SIGWINCH, lambda *_: winch.__setitem__(0, True))
+    write = sys.stdout.write
+    try:
+        tty.setraw(fd)
+        write(ENTER)
+        last = time.monotonic()
+        period = 1.0 / fps
+        while True:
+            if winch[0]:
+                winch[0] = False
+                app.dirty = True
+                app.resize()
+                write("\x1b[2J")
+            now = time.monotonic()
+            dt = min(now - last, 0.25)
+            last = now
+            if app.paused:
+                dt = 0.0
+            app.t += dt
+            write(app.frame(dt))
+            sys.stdout.flush()
+            slack = period - (time.monotonic() - now)
+            if select.select([fd], [], [], max(0.001, slack))[0]:
+                if not app.keys(os.read(fd, 64)):
+                    break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+        write(LEAVE)
+        sys.stdout.flush()
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description="Truchet and noise patterns for the terminal.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="channels: ident, lattice, dither")
+    ap.add_argument("channel", nargs="?", default="ident",
+                    help="ident (default), lattice, or dither")
+    ap.add_argument("-w", "--words", default="STANDBY, IDLE, NO SIGNAL",
+                    help="comma-separated words for the ident channel")
+    ap.add_argument("-f", "--fps", type=int, default=20)
+    ap.add_argument("-s", "--seed", type=int, default=None)
+    ap.add_argument("--selftest", type=int, metavar="N",
+                    help="render N frames to stdout and exit (no alt screen)")
+    args = ap.parse_args()
+    if args.seed is None:
+        args.seed = random.randrange(1 << 30)
+
+    app = App(args)
+    if args.selftest:
+        app.resize()
+        for n in range(args.selftest):
+            app.t += 1.0 / 3.0
+            sys.stdout.write(app.frame(1.0 / 3.0) + "\x1b[0m\n")
+        sys.stdout.write("\x1b[0m\n")
+        return
+    if not sys.stdin.isatty():
+        sys.exit("standby needs a terminal (try --selftest 1 to dump a frame)")
+    run(app, args.fps)
+
+
+if __name__ == "__main__":
+    main()
